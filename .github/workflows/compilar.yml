@@ -67,12 +67,17 @@ jobs:
           cp "$saida/vivaz.exe" LICENSE "dist/$pasta/"
           cp "$(find "$saida/build" -path '*x64/WebView2Loader.dll' | head -1)" "dist/$pasta/"
           sed 's/$/\r/' ferramentas/LEIA-ME-windows.txt > "dist/$pasta/LEIA-ME.txt"
+          x86_64-w64-mingw32-objdump -p "dist/$pasta/vivaz.exe" | awk '/DLL Name/ {print $3}' | sort -uf | tee dist/dlls.txt
           cd dist && zip -r "$pasta.zip" "$pasta"
       - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: diagnostico
+          path: dist/dlls.txt
 
   abrir-no-windows:
     needs: windows
@@ -81,13 +86,25 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: diagnostico
       - name: O programa abre num Windows de verdade
-        shell: bash
+        shell: pwsh
         run: |
-          unzip -q vivaz-*.zip
-          cd vivaz-*-windows-x64
-          ./vivaz.exe --version
-          VIVAZ_HOME="$RUNNER_TEMP/vivaz" ./vivaz.exe list
+          Expand-Archive (Get-Item vivaz-*.zip) .
+          Set-Location (Get-Item vivaz-*-windows-x64)
+          $env:VIVAZ_HOME = Join-Path $env:RUNNER_TEMP vivaz
+          foreach ($a in '--version', 'list') {
+            $p = Start-Process ./vivaz.exe $a -Wait -PassThru -NoNewWindow -RedirectStandardOutput ../saida.txt -RedirectStandardError ../erro.txt
+            Get-Content ../saida.txt, ../erro.txt
+            if ($p.ExitCode -ne 0) {
+              $codigo = '0x{0:X8}' -f $p.ExitCode
+              $falta = Get-Content ../dlls.txt -ErrorAction Ignore | Where-Object { $_ -and !(Test-Path $_) -and !(Test-Path "$env:SystemRoot/System32/$_") }
+              Write-Output "::error::vivaz $a saiu com $codigo. DLLs ausentes: $($falta -join ', ')"
+              exit 1
+            }
+          }
 
   publicar:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -99,8 +116,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: linux
           path: prontos
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: prontos
       - name: Lançamento
         env:
           GH_TOKEN: ${{ github.token }}
