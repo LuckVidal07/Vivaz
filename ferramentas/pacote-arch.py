@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Monta o pacote do pacman a partir do binário já compilado (Python 3.14+).
 Uso: ferramentas/pacote-arch.py CAMINHO_DO_BINARIO"""
-import hashlib, io, sys, tarfile, time
+import hashlib, io, re, sys, tarfile, time
 from compression import zstd
 from pathlib import Path
 
@@ -14,12 +14,16 @@ files = {
 }
 for size in (16, 24, 32, 48, 64, 128, 256):
     files[f"usr/share/icons/hicolor/{size}x{size}/apps/vivaz.png"] = ((root / f"icones/vivaz-{size}.png").read_bytes(), 0o644)
-version, now = "0.7.0-1", int(time.time())
+version = re.search(r'^version = "(.+?)"', (root / "Cargo.toml").read_text(), re.M)[1] + "-1"
+now = int(time.time())
+# A glibc mais nova que o binário pede, conforme o sistema onde foi compilado
+glibc = max((tuple(map(int, v.split(b"."))) for v in re.findall(rb"GLIBC_([\d.]+)\0", files["usr/bin/vivaz"][0])))
+glibc = ".".join(map(str, glibc))
 info = [("pkgname", "vivaz"), ("pkgbase", "vivaz"), ("xdata", "pkgtype=pkg"), ("pkgver", version),
-        ("pkgdesc", "Papéis de parede animados e interativos para Wayland e X11"), ("url", "local"),
+        ("pkgdesc", "Papéis de parede animados e interativos para Wayland e X11"), ("url", "https://github.com/LuckVidal07/Vivaz"),
         ("builddate", now), ("packager", "Vivaz"), ("size", sum(len(d) for d, _ in files.values())),
         ("arch", "x86_64"), ("license", "MIT")]
-info += [("depend", d) for d in ("glibc>=2.43", "libglvnd", "wayland", "libx11", "libxkbcommon", "fontconfig",
+info += [("depend", d) for d in (f"glibc>={glibc}", "libglvnd", "wayland", "libx11", "libxkbcommon", "fontconfig",
                                  "mpv", "libpulse", "gtk-layer-shell", "webkit2gtk-4.1")]
 info += [("optdepend", d) for d in ("steam: wallpapers do Workshop",
                                     "libxkbcommon-x11: interface em sessões X11",

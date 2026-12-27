@@ -32,6 +32,9 @@ Se não aparecer, experimente a opção correspondente em *Ajustes → Imagem*.
 
 ## Instalar
 
+Os programas prontos para Windows, Arch/CachyOS e outras distribuições estão em
+[Releases](https://github.com/LuckVidal07/Vivaz/releases). Para compilar por conta própria:
+
 Requer Rust 1.89 ou mais novo e um compilador C. Não são necessários pacotes `-dev`.
 
 ```sh

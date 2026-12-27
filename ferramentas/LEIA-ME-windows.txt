@@ -1,0 +1,19 @@
+VIVAZ PARA WINDOWS
+
+Abra vivaz.exe. Mantenha a WebView2Loader.dll na mesma pasta: o programa não abre sem ela.
+
+PARA TOCAR VÍDEOS E SONS, falta a libmpv, que não vem junto por ter licença própria (GPL):
+  1. Entre em https://github.com/zhongfly/mpv-winbuild/releases
+  2. Baixe o arquivo mpv-dev-x86_64-....7z mais recente (não o que tem "lgpl" ou "v3" no nome)
+  3. Copie de dentro dele a libmpv-2.dll para esta pasta
+Sem ela, imagens, shaders, páginas web e cenas sem vídeo continuam funcionando.
+
+Os itens da Oficina do Wallpaper Engine baixados pela Steam aparecem sozinhos na Biblioteca.
+
+Fechar a janela mantém o papel de parede. Para encerrar de vez, clique com o botão direito no ícone perto do
+relógio e escolha Encerrar.
+Não use junto com o Wallpaper Engine: os dois desenhariam ao mesmo tempo.
+Wallpapers web usam o WebView2, que já vem com o Windows 11, e podem acessar a internet.
+
+Requer Windows 10 ou 11 de 64 bits e driver de vídeo atualizado (OpenGL 4.3).
+O executável não é assinado; o SmartScreen pode pedir confirmação.
