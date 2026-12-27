@@ -47,13 +47,15 @@ jobs:
           if-no-files-found: error
 
   windows:
-    runs-on: ubuntu-24.04
+    # O ligador do 24.04 gera um executável que trava ao abrir (0xC0000005)
+    runs-on: ubuntu-26.04
     env:
       CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
       RUSTFLAGS: -C link-args=-static
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 zip
+      - run: x86_64-w64-mingw32-ld --version | head -1
       - run: rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - name: Compilação
