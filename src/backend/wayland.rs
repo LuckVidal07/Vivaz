@@ -1,0 +1,516 @@
+//! Wayland via wlr-layer-shell (Sway, Hyprland, KDE Plasma, niri, river, COSMIC...).
+
+use super::{Backend, Output};
+use crate::{
+    config::{Layer, Settings},
+    gfx::egl::{Egl, Native},
+    wake::Waker,
+};
+use anyhow::{bail, Context, Result};
+use khronos_egl as egl;
+use std::{
+    collections::{HashMap, HashSet},
+    os::fd::AsRawFd,
+    rc::Rc,
+    time::Duration,
+};
+use wayland_client::{
+    backend::ObjectId,
+    delegate_noop, event_created_child,
+    globals::{registry_queue_init, GlobalListContents},
+    protocol::{
+        wl_callback::{self, WlCallback},
+        wl_compositor::WlCompositor,
+        wl_output::{self, WlOutput},
+        wl_pointer::{self, WlPointer},
+        wl_region::WlRegion,
+        wl_registry::{self, WlRegistry},
+        wl_seat::{self, WlSeat},
+        wl_surface::WlSurface,
+    },
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
+};
+use wayland_egl::WlEglSurface;
+use wayland_protocols::wp::{
+    fractional_scale::v1::client::{
+        wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        wp_fractional_scale_v1::{self, WpFractionalScaleV1},
+    },
+    viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
+};
+use wayland_protocols_wlr::{
+    foreign_toplevel::v1::client::{
+        zwlr_foreign_toplevel_handle_v1::{self as toplevel, ZwlrForeignToplevelHandleV1},
+        zwlr_foreign_toplevel_manager_v1::{self as toplevel_manager, ZwlrForeignToplevelManagerV1},
+    },
+    layer_shell::v1::client::{
+        zwlr_layer_shell_v1::{self, ZwlrLayerShellV1},
+        zwlr_layer_surface_v1::{self, Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
+    },
+};
+
+struct Surface {
+    wl: WlSurface,
+    layer: ZwlrLayerSurfaceV1,
+    viewport: Option<WpViewport>,
+    fractional: Option<WpFractionalScaleV1>,
+    /// Escala fracionária em 1/120; zero enquanto desconhecida
+    scale120: u32,
+    logical: [u32; 2],
+    configured: bool,
+    frame_pending: bool,
+    window: Option<(WlEglSurface, egl::Surface)>,
+    window_size: [u32; 2],
+}
+
+struct Monitor {
+    global: u32,
+    wl: WlOutput,
+    name: String,
+    scale: i32,
+    /// O compositor já descreveu o monitor (evento `done`)
+    ready: bool,
+    surface: Option<Surface>,
+    pointer: [f32; 2],
+    pressed: bool,
+}
+
+impl Monitor {
+    fn pixel_size(&self) -> [u32; 2] {
+        let Some(s) = &self.surface else { return [0, 0] };
+        s.logical.map(|v| {
+            if s.scale120 > 0 && s.viewport.is_some() {
+                (v * s.scale120 + 60) / 120
+            } else {
+                v * self.scale as u32
+            }
+        })
+    }
+}
+
+#[derive(Default)]
+struct Toplevel {
+    outputs: HashSet<ObjectId>,
+    fullscreen: bool,
+}
+
+struct State {
+    qh: QueueHandle<State>,
+    compositor: WlCompositor,
+    layer_shell: ZwlrLayerShellV1,
+    viewporter: Option<WpViewporter>,
+    fractional: Option<WpFractionalScaleManagerV1>,
+    monitors: Vec<Monitor>,
+    toplevels: HashMap<ObjectId, Toplevel>,
+    pointer: Option<WlPointer>,
+    /// Monitor sob o mouse
+    hover: Option<u32>,
+    layer: Layer,
+    /// Janelas EGL a destruir fora do tratamento de eventos
+    trash: Vec<Surface>,
+}
+
+pub struct Wayland {
+    // A ordem importa: o EGL precisa ser solto antes da conexão.
+    egl: Rc<Egl>,
+    state: State,
+    queue: EventQueue<State>,
+    conn: Connection,
+}
+
+fn layer_of(l: Layer) -> zwlr_layer_shell_v1::Layer {
+    match l {
+        Layer::Background => zwlr_layer_shell_v1::Layer::Background,
+        Layer::Bottom => zwlr_layer_shell_v1::Layer::Bottom,
+    }
+}
+
+impl Wayland {
+    pub fn new(s: &Settings) -> Result<Self> {
+        let conn = Connection::connect_to_env().context("conectando ao Wayland")?;
+        let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
+        let qh = queue.handle();
+        let Ok(layer_shell) = globals.bind(&qh, 1..=4, ()) else {
+            bail!(
+                "este compositor não oferece o protocolo wlr-layer-shell, necessário para desenhar \
+                 atrás das janelas.\nO GNOME no Wayland não o implementa: use uma sessão X11 ou outro \
+                 compositor (KDE Plasma, Hyprland, Sway, niri, COSMIC...)."
+            );
+        };
+        let mut state = State {
+            compositor: globals.bind(&qh, 4..=6, ()).context("wl_compositor")?,
+            layer_shell,
+            viewporter: globals.bind(&qh, 1..=1, ()).ok(),
+            fractional: globals.bind(&qh, 1..=1, ()).ok(),
+            monitors: vec![],
+            toplevels: HashMap::new(),
+            pointer: None,
+            hover: None,
+            layer: s.layer,
+            trash: vec![],
+            qh: qh.clone(),
+        };
+        let _: Option<WlSeat> = globals.bind(&qh, 1..=5, ()).ok();
+        let _: Option<ZwlrForeignToplevelManagerV1> = globals.bind(&qh, 1..=3, ()).ok();
+        for g in globals.contents().clone_list() {
+            if g.interface == WlOutput::interface().name {
+                state.add_output(globals.registry(), g.name, g.version);
+            }
+        }
+        // Primeiro os dados dos monitores, depois a configuração das superfícies.
+        queue.roundtrip(&mut state)?;
+        queue.roundtrip(&mut state)?;
+        // SAFETY: a conexão vive em `Self` e é solta depois do EGL.
+        let egl = unsafe { Egl::new(Native::Wayland(conn.backend().display_ptr().cast()))? };
+        Ok(Self { egl, state, queue, conn })
+    }
+
+    fn cleanup(&mut self) {
+        for mut s in self.state.trash.drain(..) {
+            if let Some((_window, surface)) = s.window.take() {
+                self.egl.destroy_surface(surface);
+            }
+            if let Some(f) = &s.fractional {
+                f.destroy();
+            }
+            if let Some(v) = &s.viewport {
+                v.destroy();
+            }
+            s.layer.destroy();
+            s.wl.destroy();
+        }
+    }
+}
+
+impl Backend for Wayland {
+    fn name(&self) -> &'static str {
+        "Wayland"
+    }
+
+    fn egl(&self) -> &Rc<Egl> {
+        &self.egl
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        self.state
+            .monitors
+            .iter()
+            .filter(|m| m.surface.as_ref().is_some_and(|s| s.configured))
+            .map(|m| Output {
+                rect: [0; 4],
+                order: self.state.monitors.iter().filter(|o| o.global < m.global).count(),
+                id: m.global,
+                name: m.name.clone(),
+                size: m.pixel_size(),
+                pointer: m.pointer,
+                pressed: m.pressed,
+                can_draw: m.surface.as_ref().is_some_and(|s| !s.frame_pending),
+                covered: self.state.toplevels.values().any(|t| t.fullscreen && t.outputs.contains(&m.wl.id())),
+            })
+            .collect()
+    }
+
+    fn wait(&mut self, waker: &Waker, timeout: Duration) -> Result<()> {
+        let done = self.queue.dispatch_pending(&mut self.state)?;
+        self.queue.flush()?;
+        if done == 0 {
+            if let Some(guard) = self.queue.prepare_read() {
+                let fd = guard.connection_fd().as_raw_fd();
+                if waker.wait(fd, timeout)? {
+                    match guard.read() {
+                        Err(wayland_client::backend::WaylandError::Io(e))
+                            if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                        r => {
+                            r.context("a conexão com o compositor foi encerrada")?;
+                        }
+                    }
+                }
+            }
+            self.queue.dispatch_pending(&mut self.state)?;
+        }
+        self.cleanup();
+        self.conn.flush()?;
+        Ok(())
+    }
+
+    fn make_current(&mut self, id: u32) -> Result<()> {
+        let m = self.state.monitors.iter_mut().find(|m| m.global == id).context("monitor removido")?;
+        let size = m.pixel_size();
+        let output_scale = m.scale;
+        let s = m.surface.as_mut().context("superfície fechada")?;
+        if s.window.is_none() {
+            let win = WlEglSurface::new(s.wl.id(), size[0] as i32, size[1] as i32)?;
+            // SAFETY: a wl_egl_window é guardada junto da superfície EGL criada a partir dela.
+            let surface = unsafe { self.egl.create_surface(win.ptr() as *mut _)? };
+            s.window = Some((win, surface));
+            s.window_size = [0, 0];
+            self.egl.make_current(Some(surface))?;
+            // O ritmo vem dos frame callbacks; o swap nunca deve bloquear.
+            self.egl.swap_interval(0);
+        }
+        let (win, surface) = s.window.as_ref().unwrap();
+        self.egl.make_current(Some(*surface))?;
+        if s.window_size != size {
+            win.resize(size[0] as i32, size[1] as i32, 0, 0);
+            s.window_size = size;
+        }
+        match &s.viewport {
+            Some(v) if s.scale120 > 0 => {
+                s.wl.set_buffer_scale(1);
+                v.set_destination(s.logical[0] as i32, s.logical[1] as i32);
+            }
+            _ => s.wl.set_buffer_scale(output_scale),
+        }
+        Ok(())
+    }
+
+    fn present(&mut self, id: u32) -> Result<()> {
+        let m = self.state.monitors.iter_mut().find(|m| m.global == id).context("monitor removido")?;
+        let s = m.surface.as_mut().context("superfície fechada")?;
+        let (_, surface) = s.window.as_ref().context("superfície sem janela")?;
+        s.wl.frame(&self.state.qh, id);
+        s.frame_pending = true;
+        self.egl.swap(*surface)
+    }
+
+    fn configure(&mut self, s: &Settings) -> Result<()> {
+        if self.state.layer != s.layer {
+            self.state.layer = s.layer;
+            for surf in self.state.monitors.iter().filter_map(|m| m.surface.as_ref()) {
+                if surf.layer.version() >= 2 {
+                    surf.layer.set_layer(layer_of(s.layer));
+                    surf.wl.commit();
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Wayland {
+    fn drop(&mut self) {
+        for m in &mut self.state.monitors {
+            self.state.trash.extend(m.surface.take());
+        }
+        self.cleanup();
+        let _ = self.conn.flush();
+    }
+}
+
+impl State {
+    fn add_output(&mut self, registry: &WlRegistry, name: u32, version: u32) {
+        self.monitors.push(Monitor {
+            global: name,
+            wl: registry.bind(name, version.min(4), &self.qh, name),
+            name: format!("monitor-{name}"),
+            scale: 1,
+            ready: false,
+            surface: None,
+            pointer: [0.5, 0.5],
+            pressed: false,
+        });
+    }
+
+    fn create_surface(&mut self, global: u32) {
+        let qh = &self.qh;
+        let Some(m) = self.monitors.iter_mut().find(|m| m.global == global) else { return };
+        if m.surface.is_some() {
+            return;
+        }
+        let wl = self.compositor.create_surface(qh, ());
+        let layer =
+            self.layer_shell.get_layer_surface(&wl, Some(&m.wl), layer_of(self.layer), "vivaz".into(), qh, global);
+        layer.set_anchor(Anchor::all());
+        layer.set_size(0, 0);
+        layer.set_exclusive_zone(-1); // ignora painéis: ocupa a tela toda
+        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        let viewport = self.viewporter.as_ref().map(|v| v.get_viewport(&wl, qh, ()));
+        let fractional = self.fractional.as_ref().map(|f| f.get_fractional_scale(&wl, qh, global));
+        wl.commit();
+        m.surface = Some(Surface {
+            wl,
+            layer,
+            viewport,
+            fractional,
+            scale120: 0,
+            logical: [0, 0],
+            configured: false,
+            frame_pending: false,
+            window: None,
+            window_size: [0, 0],
+        });
+    }
+
+    fn surface(&mut self, global: u32) -> Option<&mut Surface> {
+        self.monitors.iter_mut().find(|m| m.global == global)?.surface.as_mut()
+    }
+}
+
+impl Dispatch<WlRegistry, GlobalListContents> for State {
+    fn event(s: &mut Self, r: &WlRegistry, e: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            wl_registry::Event::Global { name, interface, version } if interface == WlOutput::interface().name => {
+                s.add_output(r, name, version);
+            }
+            wl_registry::Event::GlobalRemove { name } => {
+                if let Some(i) = s.monitors.iter().position(|m| m.global == name) {
+                    let mut m = s.monitors.remove(i);
+                    s.trash.extend(m.surface.take());
+                    if m.wl.version() >= 3 {
+                        m.wl.release();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlOutput, u32> for State {
+    fn event(s: &mut Self, o: &WlOutput, e: wl_output::Event, id: &u32, _: &Connection, _: &QueueHandle<Self>) {
+        let Some(m) = s.monitors.iter_mut().find(|m| m.global == *id) else { return };
+        match e {
+            wl_output::Event::Name { name } => m.name = name,
+            wl_output::Event::Scale { factor } => m.scale = factor.max(1),
+            wl_output::Event::Done => m.ready = true,
+            // A versão 1 do protocolo não tem o evento `done`
+            wl_output::Event::Mode { .. } if o.version() < 2 => m.ready = true,
+            _ => {}
+        }
+        if m.ready {
+            s.create_surface(*id);
+        }
+    }
+}
+
+impl Dispatch<ZwlrLayerSurfaceV1, u32> for State {
+    fn event(s: &mut Self, l: &ZwlrLayerSurfaceV1, e: zwlr_layer_surface_v1::Event, id: &u32, _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            zwlr_layer_surface_v1::Event::Configure { serial, width, height } => {
+                l.ack_configure(serial);
+                if let Some(surf) = s.surface(*id).filter(|x| x.layer == *l && width > 0 && height > 0) {
+                    surf.logical = [width, height];
+                    surf.configured = true;
+                }
+            }
+            zwlr_layer_surface_v1::Event::Closed => {
+                if let Some(m) = s.monitors.iter_mut().find(|m| m.surface.as_ref().is_some_and(|x| x.layer == *l)) {
+                    s.trash.extend(m.surface.take());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlCallback, u32> for State {
+    fn event(s: &mut Self, _: &WlCallback, e: wl_callback::Event, id: &u32, _: &Connection, _: &QueueHandle<Self>) {
+        if let (wl_callback::Event::Done { .. }, Some(surf)) = (e, s.surface(*id)) {
+            surf.frame_pending = false;
+        }
+    }
+}
+
+impl Dispatch<WpFractionalScaleV1, u32> for State {
+    fn event(s: &mut Self, _: &WpFractionalScaleV1, e: wp_fractional_scale_v1::Event, id: &u32, _: &Connection, _: &QueueHandle<Self>) {
+        if let (wp_fractional_scale_v1::Event::PreferredScale { scale }, Some(surf)) = (e, s.surface(*id)) {
+            surf.scale120 = scale;
+        }
+    }
+}
+
+impl Dispatch<WlSeat, ()> for State {
+    fn event(s: &mut Self, seat: &WlSeat, e: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(c) } = e {
+            let has = c.contains(wl_seat::Capability::Pointer);
+            if has && s.pointer.is_none() {
+                s.pointer = Some(seat.get_pointer(qh, ()));
+            } else if !has {
+                if let Some(p) = s.pointer.take().filter(|p| p.version() >= 3) {
+                    p.release();
+                }
+            }
+        }
+    }
+}
+
+impl Dispatch<WlPointer, ()> for State {
+    fn event(s: &mut Self, _: &WlPointer, e: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let (x, y) = match e {
+            wl_pointer::Event::Enter { surface, surface_x, surface_y, .. } => {
+                s.hover = s
+                    .monitors
+                    .iter()
+                    .find(|m| m.surface.as_ref().is_some_and(|x| x.wl == surface))
+                    .map(|m| m.global);
+                (surface_x, surface_y)
+            }
+            wl_pointer::Event::Motion { surface_x, surface_y, .. } => (surface_x, surface_y),
+            wl_pointer::Event::Leave { .. } => {
+                s.hover = None;
+                s.monitors.iter_mut().for_each(|m| m.pressed = false);
+                return;
+            }
+            wl_pointer::Event::Button { state, .. } => {
+                let hover = s.hover;
+                if let Some(m) = s.monitors.iter_mut().find(|m| Some(m.global) == hover) {
+                    m.pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
+                }
+                return;
+            }
+            _ => return,
+        };
+        let hover = s.hover;
+        if let Some(m) = s.monitors.iter_mut().find(|m| Some(m.global) == hover) {
+            if let Some(surf) = &m.surface {
+                m.pointer = [x as f32 / surf.logical[0].max(1) as f32, y as f32 / surf.logical[1].max(1) as f32];
+            }
+        }
+    }
+}
+
+impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
+    fn event(s: &mut Self, _: &ZwlrForeignToplevelManagerV1, e: toplevel_manager::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let toplevel_manager::Event::Toplevel { toplevel } = e {
+            s.toplevels.insert(toplevel.id(), Toplevel::default());
+        }
+    }
+
+    event_created_child!(State, ZwlrForeignToplevelManagerV1, [
+        toplevel_manager::EVT_TOPLEVEL_OPCODE => (ZwlrForeignToplevelHandleV1, ()),
+    ]);
+}
+
+impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
+    fn event(s: &mut Self, h: &ZwlrForeignToplevelHandleV1, e: toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let Some(t) = s.toplevels.get_mut(&h.id()) else { return };
+        match e {
+            toplevel::Event::OutputEnter { output } => {
+                t.outputs.insert(output.id());
+            }
+            toplevel::Event::OutputLeave { output } => {
+                t.outputs.remove(&output.id());
+            }
+            toplevel::Event::State { state } => {
+                let has = |v: toplevel::State| {
+                    state.chunks_exact(4).any(|c| u32::from_ne_bytes(c.try_into().unwrap()) == v as u32)
+                };
+                // Exige foco: uma janela em tela cheia noutra área de trabalho não cobre nada.
+                t.fullscreen = has(toplevel::State::Fullscreen) && has(toplevel::State::Activated);
+            }
+            toplevel::Event::Closed => {
+                s.toplevels.remove(&h.id());
+                h.destroy();
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(State: WlCompositor);
+delegate_noop!(State: WlRegion);
+delegate_noop!(State: ignore WlSurface);
+delegate_noop!(State: ZwlrLayerShellV1);
+delegate_noop!(State: WpViewporter);
+delegate_noop!(State: WpViewport);
+delegate_noop!(State: WpFractionalScaleManagerV1);

@@ -1,0 +1,29 @@
+title = "Aurora"
+author = "Vivaz"
+description = "Aurora boreal sobre um lago calmo. O céu acompanha o mouse."
+type = "shader"
+file = "aurora.glsl"
+
+[properties.velocidade]
+type = "float"
+label = "Velocidade"
+default = 1.0
+min = 0.0
+max = 3.0
+
+[properties.intensidade]
+type = "float"
+label = "Intensidade"
+default = 1.0
+min = 0.2
+max = 2.0
+
+[properties.cor_base]
+type = "color"
+label = "Cor da base"
+default = "#26ffa0"
+
+[properties.cor_topo]
+type = "color"
+label = "Cor do topo"
+default = "#7a4dff"

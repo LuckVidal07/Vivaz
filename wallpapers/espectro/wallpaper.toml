@@ -1,0 +1,29 @@
+title = "Espectro"
+author = "Vivaz"
+description = "Visualizador circular que reage à música tocando no computador."
+type = "shader"
+file = "espectro.glsl"
+
+[properties.cor_a]
+type = "color"
+label = "Cor dos graves"
+default = "#ff5c7a"
+
+[properties.cor_b]
+type = "color"
+label = "Cor dos agudos"
+default = "#4dc3ff"
+
+[properties.sensibilidade]
+type = "float"
+label = "Sensibilidade"
+default = 1.0
+min = 0.2
+max = 3.0
+
+[properties.barras]
+type = "float"
+label = "Número de barras"
+default = 72.0
+min = 24.0
+max = 160.0

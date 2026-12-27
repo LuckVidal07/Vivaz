@@ -1,0 +1,7 @@
+/target
+/dist
+/.idea
+# Trazem arte de terceiros ou a biblioteca de quem testou: ficam só na máquina
+/evidencias/comparacoes
+/evidencias/logs
+/evidencias/compatibilidade.md

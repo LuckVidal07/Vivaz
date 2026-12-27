@@ -1,0 +1,25 @@
+title = "Tinta"
+author = "Vivaz"
+description = "Tinta em fluido. Passe o mouse para empurrar a cor."
+type = "shader"
+file = "tinta.glsl"
+channels = ["buffer:0"]
+
+[[buffers]]
+file = "fluxo.glsl"
+channels = ["buffer:0"]
+
+[properties.cor_a]
+type = "color"
+label = "Primeira cor"
+default = "#ff7a45"
+
+[properties.cor_b]
+type = "color"
+label = "Segunda cor"
+default = "#2f7bff"
+
+[properties.fundo]
+type = "color"
+label = "Fundo"
+default = "#0e1016"

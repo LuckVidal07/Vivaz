@@ -1,0 +1,78 @@
+[package]
+name = "vivaz"
+version = "0.7.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Papéis de parede animados e interativos para Linux (Wayland e X11) e Windows"
+repository = "https://github.com/LuckVidal07/Vivaz"
+license = "MIT"
+
+[features]
+default = ["gui"]
+gui = ["dep:eframe", "dep:rfd"]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+chrono = "0.4"
+log = "0.4"
+env_logger = "0.11"
+dirs = "6"
+fastrand = "2"
+include_dir = "0.7"
+dunce = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+fontdb = "0.23"
+ab_glyph = "0.2"
+glam = "0.30"
+lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode"] }
+# Scripts das cenas do Wallpaper Engine
+rquickjs = "0.9"
+
+# Gráficos. Todas as bibliotecas de sistema são abertas em tempo de execução (dlopen).
+libloading = "0.8"
+glow = "0.16"
+
+# Interface gráfica
+eframe = { version = "0.31", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"], optional = true }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+khronos-egl = { version = "6", features = ["dynamic"] }
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
+wayland-egl = "0.32"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+x11rb = { version = "0.13", features = ["randr", "shape"] }
+x11-dl = "2.21"
+
+[target.'cfg(windows)'.dependencies]
+cpal = "0.15"
+wry = "0.53"
+raw-window-handle = "0.6"
+uds_windows = "1"
+windows = { version = "0.61", features = ["Win32_System_Threading",
+    "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common",
+    "Foundation", "Foundation_Collections", "Media_Control", "Storage_Streams",
+] }
+windows-sys = { version = "0.60", features = [
+    "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_OpenGL", "Win32_Security", "Win32_System_Console",
+    "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Registry", "Win32_System_StationsAndDesktops", "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-manifest = "1.4"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+strip = true

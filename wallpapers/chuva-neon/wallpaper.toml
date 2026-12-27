@@ -1,0 +1,22 @@
+title = "Chuva Neon"
+author = "Vivaz"
+description = "Luzes da cidade vistas por uma janela molhada."
+type = "shader"
+file = "chuva.glsl"
+
+[properties.chuva]
+type = "float"
+label = "Quantidade de chuva"
+default = 0.7
+min = 0.0
+max = 1.0
+
+[properties.cor_a]
+type = "color"
+label = "Neon principal"
+default = "#ff3d8b"
+
+[properties.cor_b]
+type = "color"
+label = "Neon secundário"
+default = "#26c6ff"
