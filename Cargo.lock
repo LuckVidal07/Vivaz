@@ -4808,7 +4808,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vivaz"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -4842,6 +4842,7 @@ dependencies = [
  "wayland-client",
  "wayland-egl",
  "wayland-protocols",
+ "wayland-protocols-plasma",
  "wayland-protocols-wlr",
  "windows 0.61.3",
  "windows-sys 0.60.2",

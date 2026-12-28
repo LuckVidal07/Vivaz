@@ -38,6 +38,10 @@ use wayland_protocols::wp::{
     },
     viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
 };
+use wayland_protocols_plasma::plasma_window_management::client::{
+    org_kde_plasma_window::{self as plasma_window, OrgKdePlasmaWindow},
+    org_kde_plasma_window_management::{self as plasma_windows, OrgKdePlasmaWindowManagement},
+};
 use wayland_protocols_wlr::{
     foreign_toplevel::v1::client::{
         zwlr_foreign_toplevel_handle_v1::{self as toplevel, ZwlrForeignToplevelHandleV1},
@@ -68,6 +72,8 @@ struct Monitor {
     wl: WlOutput,
     name: String,
     scale: i32,
+    /// Posição na área de trabalho
+    pos: [i32; 2],
     /// O compositor já descreveu o monitor (evento `done`)
     ready: bool,
     surface: Option<Surface>,
@@ -91,7 +97,22 @@ impl Monitor {
 #[derive(Default)]
 struct Toplevel {
     outputs: HashSet<ObjectId>,
+    /// Posição e tamanho; só o KDE informa, no lugar dos monitores
+    rect: Option<[i32; 4]>,
     fullscreen: bool,
+}
+
+impl Toplevel {
+    fn covers(&self, m: &Monitor) -> bool {
+        let on_it = match (self.rect, &m.surface) {
+            (Some(r), Some(s)) => {
+                let center = |i: usize| m.pos[i] + s.logical[i] as i32 / 2;
+                (0..2).all(|i| (r[i]..r[i] + r[i + 2]).contains(&center(i)))
+            }
+            _ => self.outputs.contains(&m.wl.id()),
+        };
+        self.fullscreen && on_it
+    }
 }
 
 struct State {
@@ -164,7 +185,10 @@ impl Wayland {
             qh: qh.clone(),
         };
         let _: Option<WlSeat> = globals.bind(&qh, 1..=5, ()).ok();
-        let _: Option<ZwlrForeignToplevelManagerV1> = globals.bind(&qh, 1..=3, ()).ok();
+        // O KDE não tem o protocolo comum para acompanhar as janelas, só o próprio
+        if globals.bind::<ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ()).is_err() {
+            let _: Option<OrgKdePlasmaWindowManagement> = globals.bind(&qh, 13..=16, ()).ok();
+        }
         for g in globals.contents().clone_list() {
             if g.interface == WlOutput::interface().name {
                 state.add_output(globals.registry(), g.name, g.version);
@@ -218,7 +242,7 @@ impl Backend for Wayland {
                 pointer: m.pointer,
                 pressed: m.pressed,
                 can_draw: m.surface.as_ref().is_some_and(|s| !s.frame_pending),
-                covered: self.state.toplevels.values().any(|t| t.fullscreen && t.outputs.contains(&m.wl.id())),
+                covered: self.state.toplevels.values().any(|t| t.covers(m)),
             })
             .collect()
     }
@@ -327,7 +351,7 @@ impl State {
             global: name,
             wl: registry.bind(name, version.min(4), &self.qh, name),
             name: format!("monitor-{name}"),
-            scale: 1,
+            scale: 1, pos: [0, 0],
             ready: false,
             surface: None,
             pointer: [0.5, 0.5],
@@ -397,6 +421,7 @@ impl Dispatch<WlOutput, u32> for State {
         match e {
             wl_output::Event::Name { name } => m.name = name,
             wl_output::Event::Scale { factor } => m.scale = factor.max(1),
+            wl_output::Event::Geometry { x, y, .. } => m.pos = [x, y],
             wl_output::Event::Done => m.ready = true,
             // A versão 1 do protocolo não tem o evento `done`
             wl_output::Event::Mode { .. } if o.version() < 2 => m.ready = true,
@@ -526,6 +551,34 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
             toplevel::Event::Closed => {
                 s.toplevels.remove(&h.id());
                 h.destroy();
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<OrgKdePlasmaWindowManagement, ()> for State {
+    fn event(s: &mut Self, m: &OrgKdePlasmaWindowManagement, e: plasma_windows::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let plasma_windows::Event::WindowWithUuid { uuid, .. } = e {
+            s.toplevels.insert(m.get_window_by_uuid(uuid, qh, ()).id(), Toplevel::default());
+        }
+    }
+}
+
+impl Dispatch<OrgKdePlasmaWindow, ()> for State {
+    fn event(s: &mut Self, w: &OrgKdePlasmaWindow, e: plasma_window::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        const ACTIVE: u32 = 0x1;
+        const MINIMIZED: u32 = 0x2;
+        const FULLSCREEN: u32 = 0x8;
+        let Some(t) = s.toplevels.get_mut(&w.id()) else { return };
+        match e {
+            plasma_window::Event::StateChanged { flags } => {
+                t.fullscreen = flags & (ACTIVE | MINIMIZED | FULLSCREEN) == ACTIVE | FULLSCREEN;
+            }
+            plasma_window::Event::Geometry { x, y, width, height } => t.rect = Some([x, y, width as i32, height as i32]),
+            plasma_window::Event::Unmapped => {
+                s.toplevels.remove(&w.id());
+                w.destroy();
             }
             _ => {}
         }

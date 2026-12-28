@@ -1,6 +1,6 @@
 [package]
 name = "vivaz"
-version = "0.7.1"
+version = "0.7.2"
 edition = "2021"
 rust-version = "1.89"
 description = "Papéis de parede animados e interativos para Linux (Wayland e X11) e Windows"
@@ -49,6 +49,7 @@ wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 wayland-egl = "0.32"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 x11rb = { version = "0.13", features = ["randr", "shape"] }
 x11-dl = "2.21"
 
