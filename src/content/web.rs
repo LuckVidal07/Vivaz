@@ -41,6 +41,8 @@ pub struct Place {
     pub rect: [i32; 4],
     pub x11: bool,
     pub bottom: bool,
+    /// O mouse passa direto para o que está atrás
+    pub click_through: bool,
     pub fps: u32,
 }
 

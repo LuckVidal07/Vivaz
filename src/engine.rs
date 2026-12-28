@@ -189,7 +189,8 @@ impl Engine {
             order: s.info.order,
             rect: s.info.rect,
             x11: self.backend.name() == "X11",
-            bottom: self.cfg.settings.layer == Layer::Bottom,
+            bottom: self.cfg.settings.effective_layer() == Layer::Bottom,
+            click_through: self.cfg.settings.click_through,
             fps: self.cfg.settings.fps,
         });
         let gl = self.loader.painter.gl.clone();
@@ -286,7 +287,10 @@ impl Engine {
             Request::Property { path, key, value } => self.set_property(path, key, value),
             Request::Settings { mut settings } => {
                 settings.sanitize();
-                let reload = settings.hwdec != self.cfg.settings.hwdec;
+                let old = &self.cfg.settings;
+                // A página web só lê a opção do mouse ao abrir
+                let web = self.screens.iter().any(|s| s.content.as_ref().is_some_and(|c| c.own_window().is_some()));
+                let reload = settings.hwdec != old.hwdec || (web && settings.click_through != old.click_through);
                 self.cfg.settings = settings;
                 crate::tray::show(self.cfg.settings.tray);
                 self.backend.configure(&self.cfg.settings)?;

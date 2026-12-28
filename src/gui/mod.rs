@@ -557,11 +557,18 @@ impl App {
                 s.x11_mode = if desktop { X11Mode::Desktop } else { X11Mode::Override };
             }
         } else {
-            let mut bottom = s.layer == Layer::Bottom;
-            let hint = "Tente esta opção se outro programa de wallpaper aparecer na frente";
-            if ui.checkbox(&mut bottom, "Desenhar uma camada acima do fundo").on_hover_text(hint).changed() {
-                s.layer = if bottom { Layer::Bottom } else { Layer::Background };
+            // No KDE essa camada é obrigatória
+            if !crate::desktop::in_kde() {
+                let mut bottom = s.layer == Layer::Bottom;
+                let hint = "Tente esta opção se outro programa de wallpaper aparecer na frente";
+                if ui.checkbox(&mut bottom, "Desenhar uma camada acima do fundo").on_hover_text(hint).changed() {
+                    s.layer = if bottom { Layer::Bottom } else { Layer::Background };
+                }
             }
+            #[cfg(unix)]
+            ui.checkbox(&mut s.click_through, "Deixar o mouse passar para a área de trabalho").on_hover_text(
+                "Mantém o botão direito da área de trabalho funcionando (KDE). Desligue para o wallpaper reagir ao mouse.",
+            );
         }
 
         section(ui, "Som");

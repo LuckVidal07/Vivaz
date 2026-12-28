@@ -106,6 +106,7 @@ struct State {
     /// Monitor sob o mouse
     hover: Option<u32>,
     layer: Layer,
+    click_through: bool,
     /// Janelas EGL a destruir fora do tratamento de eventos
     trash: Vec<Surface>,
 }
@@ -122,6 +123,17 @@ fn layer_of(l: Layer) -> zwlr_layer_shell_v1::Layer {
     match l {
         Layer::Background => zwlr_layer_shell_v1::Layer::Background,
         Layer::Bottom => zwlr_layer_shell_v1::Layer::Bottom,
+    }
+}
+
+/// Sem região de entrada, o compositor entrega o mouse à superfície de trás. Vale a partir do próximo commit.
+fn accept_mouse(compositor: &WlCompositor, qh: &QueueHandle<State>, wl: &WlSurface, yes: bool) {
+    if yes {
+        wl.set_input_region(None);
+    } else {
+        let empty = compositor.create_region(qh, ());
+        wl.set_input_region(Some(&empty));
+        empty.destroy();
     }
 }
 
@@ -146,7 +158,8 @@ impl Wayland {
             toplevels: HashMap::new(),
             pointer: None,
             hover: None,
-            layer: s.layer,
+            layer: s.effective_layer(),
+            click_through: s.click_through,
             trash: vec![],
             qh: qh.clone(),
         };
@@ -274,11 +287,22 @@ impl Backend for Wayland {
     }
 
     fn configure(&mut self, s: &Settings) -> Result<()> {
-        if self.state.layer != s.layer {
-            self.state.layer = s.layer;
+        if self.state.click_through != s.click_through {
+            self.state.click_through = s.click_through;
+            for m in &mut self.state.monitors {
+                (m.pointer, m.pressed) = ([0.5, 0.5], false);
+                if let Some(surf) = &m.surface {
+                    accept_mouse(&self.state.compositor, &self.state.qh, &surf.wl, !s.click_through);
+                    surf.wl.commit();
+                }
+            }
+        }
+        let layer = s.effective_layer();
+        if self.state.layer != layer {
+            self.state.layer = layer;
             for surf in self.state.monitors.iter().filter_map(|m| m.surface.as_ref()) {
                 if surf.layer.version() >= 2 {
-                    surf.layer.set_layer(layer_of(s.layer));
+                    surf.layer.set_layer(layer_of(layer));
                     surf.wl.commit();
                 }
             }
@@ -326,6 +350,7 @@ impl State {
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         let viewport = self.viewporter.as_ref().map(|v| v.get_viewport(&wl, qh, ()));
         let fractional = self.fractional.as_ref().map(|f| f.get_fractional_scale(&wl, qh, global));
+        accept_mouse(&self.compositor, qh, &wl, !self.click_through);
         wl.commit();
         m.surface = Some(Surface {
             wl,

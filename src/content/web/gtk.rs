@@ -54,6 +54,9 @@ lib_api! {
     gtk_window_stick(Ptr);
     gtk_container_add(Ptr, Ptr);
     gtk_widget_show_all(Ptr);
+    gtk_widget_input_shape_combine_region(Ptr, Ptr);
+    cairo_region_create() -> Ptr;
+    cairo_region_destroy(Ptr);
     gdk_display_get_default() -> Ptr;
     gdk_display_get_monitor(Ptr, c_int) -> Ptr;
     gdk_set_allowed_backends(*const c_char);
@@ -176,6 +179,11 @@ pub fn view(s: Setup) -> Result<()> {
         let lib = &(*page).lib;
         (lib.webkit_web_view_load_uri)(view, url.as_ptr());
         (lib.gtk_widget_show_all)(win);
+        if s.place.click_through && !s.place.x11 {
+            let empty = (lib.cairo_region_create)();
+            (lib.gtk_widget_input_shape_combine_region)(win, empty);
+            (lib.cairo_region_destroy)(empty);
+        }
         std::thread::spawn(|| {
             // g_idle_add pode ser chamado de qualquer thread
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {

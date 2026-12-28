@@ -60,6 +60,9 @@ pub struct Settings {
     pub tray: bool,
     pub hwdec: String,
     pub layer: Layer,
+    /// No Wayland, deixa o mouse passar para a área de trabalho que fica atrás (menus e ícones do KDE).
+    /// Em troca, o wallpaper não reage a ele
+    pub click_through: bool,
     pub x11_mode: X11Mode,
     pub library: Vec<PathBuf>,
 }
@@ -79,6 +82,7 @@ impl Default for Settings {
             tray: true,
             hwdec: "auto-safe".into(),
             layer: Layer::Background,
+            click_through: crate::desktop::in_kde(),
             x11_mode: X11Mode::Override,
             library: Vec::new(),
         }
@@ -86,6 +90,12 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Camada realmente usada. No KDE, a área de trabalho do Plasma ocupa a camada de fundo e pode cobrir o
+    /// wallpaper, então ele fica sempre logo acima dela.
+    pub fn effective_layer(&self) -> Layer {
+        if crate::desktop::in_kde() { Layer::Bottom } else { self.layer }
+    }
+
     /// Traz valores editados à mão para faixas seguras.
     pub fn sanitize(&mut self) {
         self.fps = self.fps.clamp(1, 360);
