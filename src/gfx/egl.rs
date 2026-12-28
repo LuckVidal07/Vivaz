@@ -109,3 +109,16 @@ impl Egl {
         let _ = self.api.swap_interval(self.display, n);
     }
 }
+
+impl Drop for Egl {
+    fn drop(&mut self) {
+        // Um contexto não destruído segura para sempre as threads do driver e a memória de vídeo dele.
+        // O display fica: o EGL o compartilha entre todos os contextos da mesma plataforma.
+        if self.api.get_current_context() == Some(self.context) {
+            let _ = self.api.make_current(self.display, None, None, None);
+        }
+        if let Err(e) = self.api.destroy_context(self.display, self.context) {
+            log::debug!("eglDestroyContext: {e}");
+        }
+    }
+}

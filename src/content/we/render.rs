@@ -286,6 +286,10 @@ pub fn user_texture(v: &Value) -> Option<(&str, bool)> {
     }
 }
 
+/// Quanto ler adiantado, em bytes já descompactados. O que passar disso é lido na hora de usar, para
+/// uma cena pesada não ocupar centenas de megabytes de uma vez.
+const AHEAD: usize = 64 << 20;
+
 impl Textures {
     /// Textura do sistema, como a capa do que está tocando.
     pub fn system(&mut self, name: &str) -> Option<TexRef> {
@@ -398,16 +402,21 @@ impl Textures {
     pub fn prefetch(&mut self, a: &Assets) {
         let names = a.packed("materials/", ".tex");
         let next = std::sync::atomic::AtomicUsize::new(0);
+        let held = std::sync::atomic::AtomicUsize::new(0);
         let out = std::sync::Mutex::new(&mut self.ready);
         let native = self.native;
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8).min(names.len());
         std::thread::scope(|s| {
             for _ in 0..threads {
                 s.spawn(|| loop {
+                    if held.load(std::sync::atomic::Ordering::Relaxed) >= AHEAD {
+                        return;
+                    }
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(name) = names.get(i) else { return };
                     if let Some(d) = a.read_packed(&format!("materials/{name}.tex")) {
                         let t = tex::decode(&d, native);
+                        held.fetch_add(t.as_ref().map_or(0, tex::Tex::bytes), std::sync::atomic::Ordering::Relaxed);
                         out.lock().unwrap().insert(name.clone(), t);
                     }
                 });

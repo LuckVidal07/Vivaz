@@ -85,6 +85,12 @@ lib_api! {
     webkit_uri_scheme_request_finish_error(Ptr, Ptr);
 }
 
+/// Se a biblioteca está numa das pastas usuais. Um "não" não é definitivo.
+fn installed(name: &CStr) -> bool {
+    let dirs = ["/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu"];
+    name.to_str().is_ok_and(|n| dirs.iter().any(|d| std::path::Path::new(d).join(n).is_file()))
+}
+
 impl Lib {
     fn check(x11: bool) -> Result<()> {
         // Abrir e fechar o GTK no daemon não é seguro; só confirma que os arquivos existem.
@@ -95,6 +101,9 @@ impl Lib {
                 names.push((c"libgtk-layer-shell.so.0", "gtk-layer-shell (pacote libgtk-layer-shell0 no Debian/Ubuntu)"));
             }
             for (n, what) in names {
+                if installed(n) {
+                    continue; // carregar o WebKit no daemon ocuparia memória até ele encerrar
+                }
                 if libc::dlopen(n.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL | libc::RTLD_NODELETE).is_null() {
                     bail!("wallpapers web precisam de {what}");
                 }

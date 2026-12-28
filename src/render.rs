@@ -27,6 +27,7 @@ pub fn to_png(cfg: &Config, path: &Path, out: &Path, size: [u32; 2], time: f64, 
     }
     // SAFETY: o modo headless não depende de display nativo.
     let egl = unsafe { Egl::new(Native::Headless)? };
+    let _last = egl.clone(); // solto por último: o resto ainda chama o OpenGL ao sair
     let gl = Rc::new(egl.gl());
     let waker = Waker::new()?;
     let mut settings = cfg.settings.clone();
@@ -108,6 +109,7 @@ pub fn bench(cfg: &Config, paths: &[std::path::PathBuf], size: [u32; 2], frames:
             let w = Wallpaper::load(path)?;
             // SAFETY: o modo headless não depende de display nativo.
             let egl = unsafe { Egl::new(Native::Headless)? };
+            let _last = egl.clone(); // solto por último: o resto ainda chama o OpenGL ao sair
             let gl = Rc::new(egl.gl());
             let target = Target::new(&gl, size[0], size[1])?;
             let mut loader = Loader {
@@ -166,6 +168,7 @@ pub fn bench_video(path: &Path, seconds: f64) -> Result<()> {
     let w = Wallpaper::load(path)?;
     // SAFETY: o modo headless não depende de display nativo.
     let egl = unsafe { Egl::new(Native::Headless)? };
+    let _last = egl.clone(); // solto por último: o resto ainda chama o OpenGL ao sair
     let gl = Rc::new(egl.gl());
     let mut loader =
         Loader { painter: Painter::new(gl)?, egl, waker: Waker::new()?, videos: VideoPool::default(), place: None };
@@ -221,6 +224,7 @@ pub fn warm_up(cfg: &Config, path: &Path) -> Result<()> {
     }
     // SAFETY: tudo o que usa este contexto nasce e morre nesta thread.
     let egl = unsafe { Egl::new(Native::Headless)? };
+    let _last = egl.clone(); // solto por último: o resto ainda chama o OpenGL ao sair
     let gl = Rc::new(egl.gl());
     let size = [640, 360];
     let target = Target::new(&gl, size[0], size[1])?;

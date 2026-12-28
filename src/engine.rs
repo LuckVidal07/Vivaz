@@ -8,6 +8,7 @@ use crate::{
     gfx::Painter,
     ipc::{Job, OutputStatus, Request, Response, Status},
     manifest::Wallpaper,
+    mem,
     power,
     wake::Waker,
 };
@@ -22,6 +23,9 @@ use std::{
 
 /// Espera máxima sem eventos, para reavaliar bateria, playlist e tela cheia.
 const IDLE: Duration = Duration::from_secs(1);
+
+/// Quanto esperar depois de uma troca para devolver a memória que o carregamento usou.
+const SETTLE: Duration = Duration::from_secs(3);
 
 struct Screen {
     info: Output,
@@ -84,6 +88,8 @@ pub struct Engine {
     battery: bool,
     battery_checked: Instant,
     rotated: Instant,
+    /// Quando devolver ao sistema a memória livre
+    trim: Option<Instant>,
     quit: bool,
 }
 
@@ -105,6 +111,7 @@ impl Engine {
             battery: power::on_battery(),
             battery_checked: Instant::now(),
             rotated: Instant::now(),
+            trim: None,
             quit: false,
         })
     }
@@ -173,6 +180,7 @@ impl Engine {
         }
         s.wanted = want.clone();
         s.error = None;
+        self.trim = Some(Instant::now() + SETTLE);
         let Some(path) = want else {
             s.dirty = s.content.take().is_some(); // limpa a tela
             return Ok(());
@@ -390,6 +398,10 @@ impl Engine {
     }
 
     fn housekeeping(&mut self) {
+        if self.trim.is_some_and(|t| Instant::now() >= t) {
+            self.trim = None;
+            mem::trim();
+        }
         if self.battery_checked.elapsed() > Duration::from_secs(5) {
             self.battery_checked = Instant::now();
             self.battery = power::on_battery();

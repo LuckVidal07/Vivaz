@@ -13,9 +13,14 @@ use std::{
         mpsc::{channel, Receiver, Sender},
         Arc, Mutex,
     },
+    time::{Duration, Instant},
 };
 
 const WIDTH: u32 = 480;
+/// Miniaturas guardadas além das que estão à vista; cada uma ocupa até 1 MB de memória de vídeo.
+const KEEP: usize = 48;
+/// Sem ser desenhada por este tempo, a miniatura saiu da tela (a janela se redesenha a cada segundo).
+const UNSEEN: Duration = Duration::from_secs(3);
 
 pub struct Thumbs {
     ctx: egui::Context,
@@ -23,6 +28,8 @@ pub struct Thumbs {
     done: Receiver<(PathBuf, Option<ColorImage>)>,
     /// `None` = na fila; `Some(None)` = falhou
     map: HashMap<PathBuf, Option<Option<TextureHandle>>>,
+    /// Quando cada miniatura foi pedida pela última vez
+    seen: HashMap<PathBuf, Instant>,
 }
 
 impl Thumbs {
@@ -41,19 +48,38 @@ impl Thumbs {
                 ctx.request_repaint();
             });
         }
-        Self { ctx, jobs, done, map: HashMap::new() }
+        Self { ctx, jobs, done, map: HashMap::new(), seen: HashMap::new() }
     }
 
     pub fn get(&mut self, w: &Wallpaper) -> Option<TextureHandle> {
         while let Ok((path, img)) = self.done.try_recv() {
             let t = img.map(|i| self.ctx.load_texture(path.to_string_lossy(), i, egui::TextureOptions::LINEAR));
             self.map.insert(path, Some(t));
+            self.evict();
         }
+        self.seen.insert(w.path.clone(), Instant::now());
         if !self.map.contains_key(&w.path) {
             self.map.insert(w.path.clone(), None);
             let _ = self.jobs.send(w.clone());
         }
         self.map[&w.path].clone().flatten()
+    }
+
+    /// Solta as miniaturas que saíram da tela há mais tempo; ao voltar, são lidas de novo.
+    fn evict(&mut self) {
+        let loaded = self.map.iter().filter(|(_, t)| matches!(t, Some(Some(_))));
+        let mut list: Vec<_> = loaded.map(|(p, _)| (self.seen.get(p).copied(), p.clone())).collect();
+        if list.len() <= KEEP {
+            return;
+        }
+        list.sort();
+        let extra = list.len() - KEEP;
+        for (at, p) in list.into_iter().take(extra) {
+            if at.is_none_or(|t| t.elapsed() > UNSEEN) {
+                self.map.remove(&p);
+                self.seen.remove(&p);
+            }
+        }
     }
 
     pub fn forget(&mut self, path: &Path) {

@@ -52,6 +52,14 @@ pub struct Tex {
     pub video: Option<Vec<u8>>,
 }
 
+impl Tex {
+    /// Memória ocupada pelos pixels e pelo vídeo.
+    pub fn bytes(&self) -> usize {
+        let images = self.images.iter().map(|i| i.data.len() + i.mips.iter().map(|m| m.2.len()).sum::<usize>());
+        images.sum::<usize>() + self.video.as_ref().map_or(0, Vec::len)
+    }
+}
+
 struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {

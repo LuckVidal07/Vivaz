@@ -13,6 +13,7 @@ mod ipc;
 mod library;
 mod manifest;
 mod media;
+mod mem;
 mod paths;
 mod power;
 mod render;
@@ -177,6 +178,7 @@ fn show_props(p: &Props) {
 }
 
 fn main() {
+    mem::setup();
     #[cfg(windows)]
     // SAFETY: usa o terminal de quem chamou, se houver; ao abrir pelo Explorer, só falha.
     unsafe {

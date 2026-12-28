@@ -73,6 +73,16 @@ impl Drop for Preview {
 }
 
 fn run(shared: &(Mutex<Shared>, Condvar), ctx: &egui::Context) -> Result<()> {
+    {
+        // O contexto OpenGL só nasce quando o editor é aberto pela primeira vez
+        let mut s = shared.0.lock().unwrap();
+        while !s.quit && s.wanted.is_none() {
+            s = shared.1.wait(s).unwrap();
+        }
+        if s.quit {
+            return Ok(());
+        }
+    }
     // SAFETY: o modo sem janela não depende de display nativo.
     let egl = unsafe { Egl::new(Native::Headless)? };
     let gl = Rc::new(egl.gl());
