@@ -5,6 +5,8 @@ mod audio;
 mod backend;
 mod config;
 mod content;
+#[cfg(unix)]
+mod desktop;
 mod engine;
 mod gfx;
 #[cfg(feature = "gui")]

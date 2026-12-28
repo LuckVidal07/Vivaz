@@ -202,7 +202,7 @@ unsafe fn layer_shell(lib: &Lib, win: Ptr, place: &Place) -> Result<()> {
     let monitor: libloading::Symbol<unsafe extern "C" fn(Ptr, Ptr)> = l.get(b"gtk_layer_set_monitor\0")?;
     let name: libloading::Symbol<unsafe extern "C" fn(Ptr, *const c_char)> = l.get(b"gtk_layer_set_namespace\0")?;
     init(win);
-    name(win, c"vivaz".as_ptr());
+    name(win, crate::desktop::namespace().as_ptr());
     int2(win, place.bottom as c_int);
     zone(win, -1);
     for edge in 0..4 {

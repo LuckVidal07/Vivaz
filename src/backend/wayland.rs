@@ -319,7 +319,7 @@ impl State {
         }
         let wl = self.compositor.create_surface(qh, ());
         let layer =
-            self.layer_shell.get_layer_surface(&wl, Some(&m.wl), layer_of(self.layer), "vivaz".into(), qh, global);
+            self.layer_shell.get_layer_surface(&wl, Some(&m.wl), layer_of(self.layer), crate::desktop::namespace().to_string_lossy().into(), qh, global);
         layer.set_anchor(Anchor::all());
         layer.set_size(0, 0);
         layer.set_exclusive_zone(-1); // ignora painéis: ocupa a tela toda
