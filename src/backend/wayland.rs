@@ -38,9 +38,15 @@ use wayland_protocols::wp::{
     },
     viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
 };
-use wayland_protocols_plasma::plasma_window_management::client::{
-    org_kde_plasma_window::{self as plasma_window, OrgKdePlasmaWindow},
-    org_kde_plasma_window_management::{self as plasma_windows, OrgKdePlasmaWindowManagement},
+use wayland_protocols_plasma::{
+    plasma_virtual_desktop::client::{
+        org_kde_plasma_virtual_desktop::{self as plasma_desktop, OrgKdePlasmaVirtualDesktop},
+        org_kde_plasma_virtual_desktop_management::{self as plasma_desktops, OrgKdePlasmaVirtualDesktopManagement},
+    },
+    plasma_window_management::client::{
+        org_kde_plasma_window::{self as plasma_window, OrgKdePlasmaWindow},
+        org_kde_plasma_window_management::{self as plasma_windows, OrgKdePlasmaWindowManagement},
+    },
 };
 use wayland_protocols_wlr::{
     foreign_toplevel::v1::client::{
@@ -82,6 +88,11 @@ struct Monitor {
 }
 
 impl Monitor {
+    fn center(&self) -> [i32; 2] {
+        let size = self.surface.as_ref().map_or([0, 0], |s| s.logical);
+        [0, 1].map(|i| self.pos[i] + size[i] as i32 / 2)
+    }
+
     fn pixel_size(&self) -> [u32; 2] {
         let Some(s) = &self.surface else { return [0, 0] };
         s.logical.map(|v| {
@@ -97,21 +108,46 @@ impl Monitor {
 #[derive(Default)]
 struct Toplevel {
     outputs: HashSet<ObjectId>,
-    /// Posição e tamanho; só o KDE informa, no lugar dos monitores
-    rect: Option<[i32; 4]>,
     fullscreen: bool,
 }
 
-impl Toplevel {
-    fn covers(&self, m: &Monitor) -> bool {
-        let on_it = match (self.rect, &m.surface) {
-            (Some(r), Some(s)) => {
-                let center = |i: usize| m.pos[i] + s.logical[i] as i32 / 2;
-                (0..2).all(|i| (r[i]..r[i] + r[i + 2]).contains(&center(i)))
-            }
-            _ => self.outputs.contains(&m.wl.id()),
-        };
-        self.fullscreen && on_it
+/// Janela descrita pelo KDE, que informa a posição em vez dos monitores
+#[derive(Default)]
+struct PlasmaWindow {
+    flags: u32,
+    rect: [i32; 4],
+    /// Áreas de trabalho virtuais em que aparece
+    desktops: HashSet<String>,
+}
+
+/// Janelas do KDE, que não tem o protocolo comum para acompanhá-las
+#[derive(Default)]
+struct Plasma {
+    windows: HashMap<ObjectId, PlasmaWindow>,
+    /// Área de trabalho virtual atual
+    desktop: Option<String>,
+    showing_desktop: bool,
+}
+
+impl Plasma {
+    const MINIMIZED: u32 = 0x2;
+    const MAXIMIZED: u32 = 0x4;
+    const FULLSCREEN: u32 = 0x8;
+    const ON_ALL_DESKTOPS: u32 = 0x40;
+    const SHADED: u32 = 0x4000;
+
+    /// Se uma janela à vista, no estado `state`, ocupa o monitor cujo centro é `center`.
+    fn covers(&self, state: u32, center: [i32; 2]) -> bool {
+        !self.showing_desktop
+            && self.windows.values().any(|w| {
+                let here = w.flags & Self::ON_ALL_DESKTOPS != 0
+                    || w.desktops.is_empty()
+                    || self.desktop.as_ref().is_none_or(|d| w.desktops.contains(d));
+                w.flags & state != 0
+                    && w.flags & (Self::MINIMIZED | Self::SHADED) == 0
+                    && here
+                    && (0..2).all(|i| (w.rect[i]..w.rect[i] + w.rect[i + 2]).contains(&center[i]))
+            })
     }
 }
 
@@ -123,6 +159,7 @@ struct State {
     fractional: Option<WpFractionalScaleManagerV1>,
     monitors: Vec<Monitor>,
     toplevels: HashMap<ObjectId, Toplevel>,
+    plasma: Plasma,
     pointer: Option<WlPointer>,
     /// Monitor sob o mouse
     hover: Option<u32>,
@@ -177,6 +214,7 @@ impl Wayland {
             fractional: globals.bind(&qh, 1..=1, ()).ok(),
             monitors: vec![],
             toplevels: HashMap::new(),
+            plasma: Plasma::default(),
             pointer: None,
             hover: None,
             layer: s.effective_layer(),
@@ -188,6 +226,7 @@ impl Wayland {
         // O KDE não tem o protocolo comum para acompanhar as janelas, só o próprio
         if globals.bind::<ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ()).is_err() {
             let _: Option<OrgKdePlasmaWindowManagement> = globals.bind(&qh, 13..=16, ()).ok();
+            let _: Option<OrgKdePlasmaVirtualDesktopManagement> = globals.bind(&qh, 1..=2, ()).ok();
         }
         for g in globals.contents().clone_list() {
             if g.interface == WlOutput::interface().name {
@@ -233,7 +272,8 @@ impl Backend for Wayland {
             .monitors
             .iter()
             .filter(|m| m.surface.as_ref().is_some_and(|s| s.configured))
-            .map(|m| Output {
+            .map(|m| (m, m.center()))
+            .map(|(m, center)| Output {
                 rect: [0; 4],
                 order: self.state.monitors.iter().filter(|o| o.global < m.global).count(),
                 id: m.global,
@@ -241,8 +281,11 @@ impl Backend for Wayland {
                 size: m.pixel_size(),
                 pointer: m.pointer,
                 pressed: m.pressed,
-                can_draw: m.surface.as_ref().is_some_and(|s| !s.frame_pending),
-                covered: self.state.toplevels.values().any(|t| t.covers(m)),
+                // Atrás de uma janela maximizada não há o que mostrar
+                can_draw: m.surface.as_ref().is_some_and(|s| !s.frame_pending)
+                    && !self.state.plasma.covers(Plasma::MAXIMIZED, center),
+                covered: self.state.plasma.covers(Plasma::FULLSCREEN, center)
+                    || self.state.toplevels.values().any(|t| t.fullscreen && t.outputs.contains(&m.wl.id())),
             })
             .collect()
     }
@@ -559,28 +602,49 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
 
 impl Dispatch<OrgKdePlasmaWindowManagement, ()> for State {
     fn event(s: &mut Self, m: &OrgKdePlasmaWindowManagement, e: plasma_windows::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let plasma_windows::Event::WindowWithUuid { uuid, .. } = e {
-            s.toplevels.insert(m.get_window_by_uuid(uuid, qh, ()).id(), Toplevel::default());
+        match e {
+            plasma_windows::Event::WindowWithUuid { uuid, .. } => {
+                s.plasma.windows.insert(m.get_window_by_uuid(uuid, qh, ()).id(), PlasmaWindow::default());
+            }
+            plasma_windows::Event::ShowDesktopChanged { state } => s.plasma.showing_desktop = state != 0,
+            _ => {}
         }
     }
 }
 
 impl Dispatch<OrgKdePlasmaWindow, ()> for State {
     fn event(s: &mut Self, w: &OrgKdePlasmaWindow, e: plasma_window::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        const ACTIVE: u32 = 0x1;
-        const MINIMIZED: u32 = 0x2;
-        const FULLSCREEN: u32 = 0x8;
-        let Some(t) = s.toplevels.get_mut(&w.id()) else { return };
+        let Some(p) = s.plasma.windows.get_mut(&w.id()) else { return };
         match e {
-            plasma_window::Event::StateChanged { flags } => {
-                t.fullscreen = flags & (ACTIVE | MINIMIZED | FULLSCREEN) == ACTIVE | FULLSCREEN;
+            plasma_window::Event::StateChanged { flags } => p.flags = flags,
+            plasma_window::Event::Geometry { x, y, width, height } => p.rect = [x, y, width as i32, height as i32],
+            plasma_window::Event::VirtualDesktopEntered { id } => {
+                p.desktops.insert(id);
             }
-            plasma_window::Event::Geometry { x, y, width, height } => t.rect = Some([x, y, width as i32, height as i32]),
+            plasma_window::Event::VirtualDesktopLeft { is } => {
+                p.desktops.remove(&is);
+            }
             plasma_window::Event::Unmapped => {
-                s.toplevels.remove(&w.id());
+                s.plasma.windows.remove(&w.id());
                 w.destroy();
             }
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<OrgKdePlasmaVirtualDesktopManagement, ()> for State {
+    fn event(_: &mut Self, m: &OrgKdePlasmaVirtualDesktopManagement, e: plasma_desktops::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let plasma_desktops::Event::DesktopCreated { desktop_id, .. } = e {
+            m.get_virtual_desktop(desktop_id.clone(), qh, desktop_id);
+        }
+    }
+}
+
+impl Dispatch<OrgKdePlasmaVirtualDesktop, String> for State {
+    fn event(s: &mut Self, _: &OrgKdePlasmaVirtualDesktop, e: plasma_desktop::Event, id: &String, _: &Connection, _: &QueueHandle<Self>) {
+        if let plasma_desktop::Event::Activated = e {
+            s.plasma.desktop = Some(id.clone());
         }
     }
 }
@@ -592,3 +656,28 @@ delegate_noop!(State: ZwlrLayerShellV1);
 delegate_noop!(State: WpViewporter);
 delegate_noop!(State: WpViewport);
 delegate_noop!(State: WpFractionalScaleManagerV1);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plasma_window_covers_only_what_is_visible() {
+        let mut p = Plasma { desktop: Some("a".into()), ..Default::default() };
+        let id = ObjectId::null();
+        let full = Plasma::FULLSCREEN;
+        p.windows.insert(id.clone(), PlasmaWindow { flags: full, rect: [0, 0, 1920, 1080], desktops: ["a".into()].into() });
+        assert!(p.covers(full, [960, 540]));
+        assert!(!p.covers(full, [2880, 540]), "outro monitor");
+        assert!(!p.covers(Plasma::MAXIMIZED, [960, 540]));
+        p.showing_desktop = true;
+        assert!(!p.covers(full, [960, 540]));
+        p.showing_desktop = false;
+        p.desktop = Some("b".into());
+        assert!(!p.covers(full, [960, 540]), "outra área de trabalho");
+        p.windows.get_mut(&id).unwrap().flags |= Plasma::ON_ALL_DESKTOPS;
+        assert!(p.covers(full, [960, 540]));
+        p.windows.get_mut(&id).unwrap().flags |= Plasma::MINIMIZED;
+        assert!(!p.covers(full, [960, 540]));
+    }
+}

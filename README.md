@@ -12,7 +12,7 @@ Papéis de parede animados e interativos para Linux e Windows, em Rust, no espí
 - **Cenas** em camadas: paralaxe com o mouse, partículas, shaders e relógio
 - **Reação ao som** do sistema (PulseAudio ou PipeWire no Linux, WASAPI no Windows)
 - **Vários monitores**, cada um com seu wallpaper, e playlist com troca automática
-- **Economia**: pausa com aplicativo em tela cheia, na bateria ou quando nada está visível (janela maximizada, no Windows e no X11)
+- **Economia**: pausa com aplicativo em tela cheia, na bateria ou quando nada está visível (janela maximizada, no Windows, no X11 e no KDE)
 - **Workshop da Steam**: encontra sozinho os itens baixados e reproduz vídeos, boa parte das cenas (`scene.pkg`) e páginas web
 - **Bandeja do sistema**: próximo, aleatório ou escolha direta do papel de parede, pausa e som, sem abrir a janela (Windows e, no Linux, barras com StatusNotifierItem)
 - **Editor visual** para criar cenas com camadas, efeitos, máscaras pintadas à mão e propriedades ajustáveis
