@@ -19,7 +19,7 @@ use eframe::egui::{
 use std::{
     path::{Path, PathBuf},
     sync::mpsc::{channel, Receiver, Sender},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use editor::{Action, Editor};
 use thumbs::Thumbs;
@@ -42,6 +42,12 @@ fn icon() -> egui::IconData {
     }
 }
 
+/// No Wayland, esperar a tela ao desenhar congela a janela enquanto ela está minimizada: o compositor não pede
+/// novos quadros, e o sistema a dá como travada. Lá o ritmo é limitado em `App::update`.
+fn on_wayland() -> bool {
+    cfg!(target_os = "linux") && ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"].iter().any(|v| std::env::var_os(v).is_some_and(|v| !v.is_empty()))
+}
+
 pub fn run() -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -50,6 +56,7 @@ pub fn run() -> Result<()> {
             .with_app_id("vivaz")
             .with_inner_size([1120.0, 720.0])
             .with_min_inner_size([960.0, 480.0]),
+        vsync: !on_wayland(),
         ..Default::default()
     };
     eframe::run_native("vivaz", options, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))))
@@ -69,6 +76,8 @@ enum Picked {
 }
 
 struct App {
+    /// Último quadro desenhado, quando é preciso limitar o ritmo aqui
+    paced: Option<Instant>,
     cfg: Config,
     items: Vec<Wallpaper>,
     selected: Option<PathBuf>,
@@ -97,6 +106,7 @@ impl App {
             Err(e) => (Config::default(), Some(format!("{e:#}"))),
         };
         Self {
+            paced: on_wayland().then(Instant::now),
             watch: Watch::start(ctx.clone(), &cfg),
             notice: None,
             items: library::scan(&cfg),
@@ -656,6 +666,10 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if let Some(last) = &mut self.paced {
+            std::thread::sleep(Duration::from_millis(7).saturating_sub(last.elapsed()));
+            *last = Instant::now();
+        }
         self.receive();
         self.header(ctx);
         if self.tab == Tab::Library {
