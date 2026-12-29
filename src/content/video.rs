@@ -14,12 +14,15 @@ use anyhow::{bail, Context, Result};
 use glow::HasContext;
 use libloading::Library;
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     ffi::{c_char, c_int, c_void, CStr, CString},
     path::{Path, PathBuf},
     rc::{Rc, Weak},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{channel, Receiver, TryRecvError},
+    },
     time::{Duration, Instant},
 };
 
@@ -181,6 +184,8 @@ struct Core {
     ended: bool,
     meta: Option<Meta>,
     error: Option<String>,
+    /// Volume e mudo já aplicados
+    sound: Option<(u8, bool)>,
 }
 
 pub type SharedPlayer = Rc<RefCell<Player>>;
@@ -208,6 +213,7 @@ impl Core {
                 ended: false,
                 meta: None,
                 error: None,
+                sound: None,
             };
             for (k, v) in [
                 ("config", "no"),
@@ -308,7 +314,16 @@ impl Core {
     }
 
     pub fn apply(&mut self, s: &Settings) {
+        // Escolher a faixa de som de novo, mesmo igual, pode interromper a reprodução
+        let new = Some((s.volume, s.muted));
+        let old = std::mem::replace(&mut self.sound, new);
+        if old == new {
+            return;
+        }
         self.set("volume", &s.volume.to_string());
+        if old.is_some_and(|o| o.1 == s.muted) {
+            return;
+        }
         self.set("mute", if s.muted { "yes" } else { "no" });
         // Sem som, não ocupa um canal no mixer nem decodifica áudio.
         self.set("aid", if s.muted { "no" } else { "auto" });
@@ -765,29 +780,32 @@ impl Clip {
     }
 }
 
-/// Som ambiente de uma cena, sem imagem.
-pub struct Sound {
+/// Instância do mpv que só toca som.
+struct Voice {
     api: Api,
     mpv: *mut c_void,
-    state: std::cell::Cell<(i32, bool)>,
     paths: Vec<PathBuf>,
+}
+
+// SAFETY: a API do mpv pode ser usada de qualquer thread, e a instância tem um dono só.
+unsafe impl Send for Voice {}
+
+/// Som ambiente de uma cena, sem imagem. Abre e fecha noutra thread: o mpv leva dezenas de milissegundos
+/// nisso, e a imagem pararia ao ligar ou desligar o som.
+pub struct Sound {
+    voice: RefCell<Option<Voice>>,
+    opening: RefCell<Option<Receiver<Result<Voice>>>>,
+    /// Volume e pausa desejados
+    state: Cell<(i32, bool)>,
+    /// Som pedido antes de o mpv abrir
+    queued: Cell<Option<usize>>,
 }
 
 thread_local! {
     static SOUNDS: RefCell<HashMap<String, Weak<Sound>>> = RefCell::default();
 }
 
-impl Sound {
-    /// A mesma cena em vários monitores toca uma vez só.
-    pub fn shared(key: &str, files: &[(String, Vec<u8>)], looped: bool, start: bool) -> Result<Rc<Self>> {
-        if let Some(s) = SOUNDS.with_borrow(|m| m.get(key).and_then(Weak::upgrade)) {
-            return Ok(s);
-        }
-        let s = Rc::new(Self::new(key, files, looped, start)?);
-        SOUNDS.with_borrow_mut(|m| m.insert(key.into(), Rc::downgrade(&s)));
-        Ok(s)
-    }
-
+impl Voice {
     fn new(key: &str, files: &[(String, Vec<u8>)], looped: bool, start: bool) -> Result<Self> {
         let paths = files.iter().map(|(name, data)| extract(key, name, data)).collect::<Result<Vec<_>>>()?;
         let api = Api::load()?;
@@ -797,7 +815,7 @@ impl Sound {
             if mpv.is_null() {
                 bail!("mpv_create falhou");
             }
-            let s = Self { api, mpv, state: Default::default(), paths };
+            let s = Self { api, mpv, paths };
             for (k, v) in [
                 (c"config", c"no"),
                 (c"terminal", c"no"),
@@ -807,6 +825,8 @@ impl Sound {
                 (c"vo", c"null"),
                 (c"idle", c"yes"),
                 (c"volume", c"0"),
+                // Começa parado, até a cena dizer o volume e se está à vista
+                (c"pause", c"yes"),
                 (c"audio-client-name", c"Vivaz"),
                 (c"loop-playlist", if looped { c"inf" } else { c"no" }),
             ] {
@@ -816,50 +836,132 @@ impl Sound {
                 bail!("o mpv não iniciou");
             }
             for p in s.paths.iter().filter(|_| start) {
-                let p = path_arg(p)?;
-                let args = [c"loadfile".as_ptr(), p.as_ptr(), c"append-play".as_ptr(), std::ptr::null()];
-                (s.api.command)(s.mpv, args.as_ptr());
+                s.load(p, c"append-play");
             }
             Ok(s)
         }
     }
 
-    /// Toca um dos sons desde o começo.
-    pub fn play(&self, i: usize) {
-        let Some(p) = self.paths.get(i).and_then(|p| path_arg(p).ok()) else { return };
-        let args = [c"loadfile".as_ptr(), p.as_ptr(), c"replace".as_ptr(), std::ptr::null()];
+    fn load(&self, path: &Path, how: &CStr) {
+        let Ok(p) = path_arg(path) else { return };
+        let args = [c"loadfile".as_ptr(), p.as_ptr(), how.as_ptr(), std::ptr::null()];
         // SAFETY: lista terminada em nulo, viva durante a chamada.
         unsafe { (self.api.command)(self.mpv, args.as_ptr()) };
     }
 
+    fn play(&self, i: usize) {
+        if let Some(p) = self.paths.get(i) {
+            self.load(p, c"replace");
+        }
+    }
+
+    fn set(&self, key: &CStr, value: &CStr) {
+        // SAFETY: strings válidas durante a chamada.
+        unsafe { (self.api.set_property_string)(self.mpv, key.as_ptr(), value.as_ptr()) };
+    }
+
+    fn volume(&self, v: i32) {
+        self.set(c"volume", &CString::new(v.to_string()).unwrap());
+    }
+
+    fn pause(&self, on: bool) {
+        self.set(c"pause", if on { c"yes" } else { c"no" });
+    }
+}
+
+impl Drop for Voice {
+    fn drop(&mut self) {
+        // SAFETY: a instância foi criada em `new` e não é mais usada.
+        unsafe { (self.api.terminate_destroy)(self.mpv) }
+    }
+}
+
+impl Sound {
+    /// A mesma cena em vários monitores toca uma vez só.
+    pub fn shared(key: &str, files: Vec<(String, Vec<u8>)>, looped: bool, start: bool) -> Rc<Self> {
+        if let Some(s) = SOUNDS.with_borrow(|m| m.get(key).and_then(Weak::upgrade)) {
+            return s;
+        }
+        let (tx, rx) = channel();
+        let name = key.to_owned();
+        std::thread::spawn(move || {
+            // Se a cena já saiu, o som é encerrado aqui mesmo
+            let _ = tx.send(Voice::new(&name, &files, looped, start));
+        });
+        let s = Rc::new(Self {
+            voice: RefCell::default(),
+            opening: RefCell::new(Some(rx)),
+            state: Default::default(),
+            queued: Cell::default(),
+        });
+        SOUNDS.with_borrow_mut(|m| m.insert(key.into(), Rc::downgrade(&s)));
+        s
+    }
+
+    /// Assume o mpv assim que ele abre, com o que foi pedido enquanto isso.
+    fn ready(&self) {
+        let mut opening = self.opening.borrow_mut();
+        let voice = match opening.as_ref().map(Receiver::try_recv) {
+            None | Some(Err(TryRecvError::Empty)) => return,
+            Some(Ok(Ok(v))) => Some(v),
+            Some(Ok(Err(e))) => {
+                log::warn!("som: {e:#}");
+                None
+            }
+            Some(Err(TryRecvError::Disconnected)) => None,
+        };
+        *opening = None;
+        if let Some(v) = &voice {
+            let (volume, paused) = self.state.get();
+            v.volume(volume);
+            v.pause(paused);
+            if let Some(i) = self.queued.take() {
+                v.play(i);
+            }
+        }
+        *self.voice.borrow_mut() = voice;
+    }
+
+    /// Toca um dos sons desde o começo.
+    pub fn play(&self, i: usize) {
+        self.ready();
+        match &*self.voice.borrow() {
+            Some(v) => v.play(i),
+            None => self.queued.set(Some(i)),
+        }
+    }
+
     pub fn busy(&self) -> bool {
+        self.ready();
+        let voice = self.voice.borrow();
+        let Some(v) = &*voice else { return true };
         let mut idle: c_int = 0;
         // SAFETY: MPV_FORMAT_FLAG escreve um int.
-        let r = unsafe { (self.api.get_property)(self.mpv, c"idle-active".as_ptr(), FORMAT_FLAG, (&raw mut idle).cast()) };
+        let r = unsafe { (v.api.get_property)(v.mpv, c"idle-active".as_ptr(), FORMAT_FLAG, (&raw mut idle).cast()) };
         r >= 0 && idle == 0
     }
 
     /// Volume de 0 a 1; negativo mantém o atual.
     pub fn set(&self, volume: f32, paused: bool) {
+        self.ready();
         let old = self.state.get();
         let new = (if volume < 0.0 { old.0 } else { (volume * 100.0) as i32 }, paused);
-        if new == old {
-            return;
-        }
         self.state.set(new);
-        let v = CString::new(new.0.to_string()).unwrap();
-        // SAFETY: strings válidas durante as chamadas.
-        unsafe {
-            (self.api.set_property_string)(self.mpv, c"volume".as_ptr(), v.as_ptr());
-            let p = if paused { c"yes" } else { c"no" };
-            (self.api.set_property_string)(self.mpv, c"pause".as_ptr(), p.as_ptr());
+        if let Some(v) = &*self.voice.borrow() {
+            if new.0 != old.0 {
+                v.volume(new.0);
+            }
+            if new.1 != old.1 {
+                v.pause(new.1);
+            }
         }
     }
 }
 
 impl Drop for Sound {
     fn drop(&mut self) {
-        // SAFETY: a instância foi criada em `new` e não é mais usada.
-        unsafe { (self.api.terminate_destroy)(self.mpv) }
+        if let Some(v) = self.voice.take() {
+            std::thread::spawn(move || drop(v));
+        }
     }
 }

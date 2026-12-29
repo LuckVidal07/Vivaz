@@ -1,6 +1,6 @@
 //! Wayland via wlr-layer-shell (Sway, Hyprland, KDE Plasma, niri, river, COSMIC...).
 
-use super::{Backend, Output};
+use super::{kwin, Backend, Output};
 use crate::{
     config::{Layer, Settings},
     gfx::egl::{Egl, Native},
@@ -165,6 +165,8 @@ struct State {
     hover: Option<u32>,
     layer: Layer,
     click_through: bool,
+    /// No KDE, a posição do mouse que atravessa o wallpaper
+    kwin: Option<kwin::Pointer>,
     /// Janelas EGL a destruir fora do tratamento de eventos
     trash: Vec<Surface>,
 }
@@ -219,6 +221,7 @@ impl Wayland {
             hover: None,
             layer: s.effective_layer(),
             click_through: s.click_through,
+            kwin: crate::desktop::in_kde().then(kwin::Pointer::new),
             trash: vec![],
             qh: qh.clone(),
         };
@@ -239,6 +242,10 @@ impl Wayland {
         // SAFETY: a conexão vive em `Self` e é solta depois do EGL.
         let egl = unsafe { Egl::new(Native::Wayland(conn.backend().display_ptr().cast()))? };
         Ok(Self { egl, state, queue, conn })
+    }
+
+    fn passing(&self) -> Option<&kwin::Pointer> {
+        self.state.kwin.as_ref().filter(|_| self.state.click_through)
     }
 
     fn cleanup(&mut self) {
@@ -279,7 +286,7 @@ impl Backend for Wayland {
                 id: m.global,
                 name: m.name.clone(),
                 size: m.pixel_size(),
-                pointer: m.pointer,
+                pointer: self.passing().and_then(|k| k.at(&m.name)).unwrap_or(m.pointer),
                 pressed: m.pressed,
                 // Atrás de uma janela maximizada não há o que mostrar
                 can_draw: m.surface.as_ref().is_some_and(|s| !s.frame_pending)
@@ -351,6 +358,13 @@ impl Backend for Wayland {
         s.wl.frame(&self.state.qh, id);
         s.frame_pending = true;
         self.egl.swap(*surface)
+    }
+
+    fn follow_pointer(&mut self, on: bool) {
+        let on = on && self.state.click_through;
+        if let Some(k) = &mut self.state.kwin {
+            k.follow(on);
+        }
     }
 
     fn configure(&mut self, s: &Settings) -> Result<()> {

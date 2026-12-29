@@ -9,6 +9,7 @@ Papéis de parede animados e interativos para Linux e Windows, em Rust, no espí
 
 - **Vídeos e GIFs** via libmpv, com decodificação por hardware quando disponível
 - **Shaders GLSL** compatíveis com o formato do Shadertoy (`mainImage`), incluindo buffers
+- **Aparência** à escolha: seis temas para a janela (entre eles um retrô) e seis ícones para o aplicativo
 - **Cenas** em camadas: paralaxe com o mouse, partículas, shaders e relógio
 - **Reação ao som** do sistema (PulseAudio ou PipeWire no Linux, WASAPI no Windows)
 - **Vários monitores**, cada um com seu wallpaper, e playlist com troca automática

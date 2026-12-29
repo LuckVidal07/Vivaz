@@ -40,7 +40,19 @@ fn pixmaps() -> Vec<Pixmap> {
         .collect()
 }
 
+const SYMBOLIC: &str = "vivaz-symbolic";
+
+/// O KDE pinta o ícone simbólico com a cor do texto da barra, mas só o encontra se estiver instalado.
+/// Sem ele, ou em outras barras, que podem não recolorir, fica o desenho colorido.
+fn icon_name() -> &'static str {
+    let dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let file = format!("icons/hicolor/symbolic/apps/{SYMBOLIC}.svg");
+    let installed = || dirs.split(':').any(|d| std::path::Path::new(d).join(&file).is_file());
+    if crate::desktop::in_kde() && installed() { SYMBOLIC } else { "" }
+}
+
 struct Item {
+    name: &'static str,
     icon: Vec<Pixmap>,
 }
 
@@ -82,10 +94,10 @@ impl Item {
     fn overlay_icon_pixmap(&self) -> Vec<Pixmap> {
         vec![]
     }
-    /// Vazio: o desenho vai junto, sem depender do tema instalado
+    /// Vazio: vale o desenho que vai junto, sem depender do tema instalado
     #[zbus(property)]
     fn icon_name(&self) -> &str {
-        ""
+        self.name
     }
     #[zbus(property)]
     fn icon_theme_path(&self) -> &str {
@@ -116,6 +128,8 @@ impl Item {
     }
     fn context_menu(&self, _x: i32, _y: i32) {}
     fn scroll(&self, _delta: i32, _orientation: &str) {}
+    #[zbus(signal)]
+    async fn new_tool_tip(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
 /// Linha do menu já numerada. A raiz é a de número zero.
@@ -276,7 +290,7 @@ impl Menu {
 fn connect(state: &Arc<Mutex<State>>) -> Result<(Connection, String)> {
     let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
     let c = Builder::session()?
-        .serve_at(ITEM, Item { icon: pixmaps() })?
+        .serve_at(ITEM, Item { name: icon_name(), icon: pixmaps() })?
         .serve_at(MENU, Menu(state.clone()))?
         .name(name.as_str())?
         .build()?;
@@ -309,6 +323,8 @@ fn keep() -> Result<()> {
             let now = std::fs::metadata(crate::config::Config::path()).and_then(|m| m.modified()).ok();
             if now != seen {
                 seen = now;
+                // A barra guarda a dica e só a relê quando avisada
+                zbus::block_on(Item::new_tool_tip(&SignalEmitter::new(c.inner(), ITEM)?))?;
                 let changed = {
                     let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
                     s.refresh().then_some(s.revision)

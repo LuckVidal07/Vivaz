@@ -1,6 +1,6 @@
 [package]
 name = "vivaz"
-version = "0.7.2"
+version = "0.7.3"
 edition = "2021"
 rust-version = "1.89"
 description = "Papéis de parede animados e interativos para Linux (Wayland e X11) e Windows"

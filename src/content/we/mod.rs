@@ -782,10 +782,7 @@ impl WeScene {
                 let key = format!("{}#{}", self.root, o.id);
                 let files: Vec<(String, Vec<u8>)> =
                     s.files.iter().filter_map(|f| Some((f.clone(), self.assets.find(f)?))).collect();
-                s.player = Sound::shared(&key, &files, s.looped, s.random.is_none()).map_err(|e| log::warn!("som: {e:#}")).ok();
-                if s.player.is_none() {
-                    s.files.clear(); // não insiste a cada quadro
-                }
+                s.player = Some(Sound::shared(&key, files, s.looped, s.random.is_none()));
             }
             if let Some(p) = &s.player {
                 if let Some((gap, next)) = &mut s.random {

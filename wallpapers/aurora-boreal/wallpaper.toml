@@ -1,0 +1,61 @@
+title = "Aurora boreal"
+author = "Vivaz"
+description = "Aurora sobre as montanhas, refletida na água. O céu e as montanhas acompanham o mouse."
+type = "shader"
+file = "cena.glsl"
+channels = ["buffer:0"]
+
+# A luz da aurora é difusa: calculada numa grade menor e suavizada no tempo
+[[buffers]]
+file = "luz.glsl"
+channels = ["buffer:0"]
+
+[properties.velocidade]
+type = "float"
+label = "Velocidade da aurora"
+default = 1.0
+min = 0.0
+max = 4.0
+order = 1
+
+[properties.intensidade]
+type = "float"
+label = "Brilho da aurora"
+default = 1.0
+min = 0.2
+max = 2.0
+order = 2
+
+[properties.raios]
+type = "float"
+label = "Raios de luz"
+default = 1.0
+min = 0.0
+max = 1.5
+order = 3
+
+[properties.ondas]
+type = "float"
+label = "Ondulação da água"
+default = 1.0
+min = 0.0
+max = 3.0
+order = 4
+
+[properties.cor_base]
+type = "color"
+label = "Cor da aurora embaixo"
+default = "#5cf25a"
+order = 5
+
+[properties.cor_topo]
+type = "color"
+label = "Cor da aurora no alto"
+default = "#8a4fc4"
+order = 6
+
+[properties.estrelas_cadentes]
+type = "bool"
+label = "Estrelas cadentes"
+default = true
+order = 7

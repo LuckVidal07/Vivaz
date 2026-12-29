@@ -123,7 +123,10 @@ impl Engine {
             self.backend.wait(&self.waker, timeout)?;
             self.sync_screens();
             while let Ok((req, reply)) = jobs.try_recv() {
-                let error = self.handle(req).err().map(|e| format!("{e:#}"));
+                let (t, what) = (Instant::now(), format!("{req:?}"));
+                let result = self.handle(req);
+                slow(t, &what);
+                let error = result.err().map(|e| format!("{e:#}"));
                 let _ = reply.send(Response { error, status: Some(self.status()) });
             }
             self.housekeeping();
@@ -438,6 +441,7 @@ impl Engine {
                 log::error!("playlist: {e:#}");
             }
         }
+        self.backend.follow_pointer(self.screens.iter().any(|s| !s.paused && s.content.is_some()));
         let audio = self.cfg.settings.audio_reactive
             && self.screens.iter().any(|s| !s.paused && s.content.as_ref().is_some_and(|c| c.wants_audio()));
         if audio != self.capture.is_some() {
@@ -480,11 +484,14 @@ impl Engine {
             let video = s.content.as_ref().is_some_and(|c| c.player().is_some());
             let period = if video { period.min(Duration::from_millis(4)) } else { period };
             // A folga evita perder um vsync quando o aviso chega um pouco antes do prazo.
-            if !s.info.can_draw || !s.wants_frame() || (!s.dirty && now + period / 5 < s.next) {
+            // Vale também para os ajustes: arrastar um controle não pode mudar o ritmo da animação.
+            if !s.info.can_draw || !s.wants_frame() || now + period / 5 < s.next {
                 continue;
             }
             s.next = (s.next + period).max(now);
-            if let Err(e) = draw(&mut *self.backend, &self.loader.painter, &self.cfg, s, &audio, now) {
+            let result = draw(&mut *self.backend, &self.loader.painter, &self.cfg, s, &audio, now);
+            slow(now, "quadro");
+            if let Err(e) = result {
                 log::error!("{}: {e:#}", s.info.name);
                 s.error = Some(format!("{e:#}"));
                 s.next = now + IDLE;
@@ -514,6 +521,14 @@ impl Engine {
                 })
                 .collect(),
         }
+    }
+}
+
+/// Avisa no registro de depuração quando algo atrasa o próximo quadro.
+fn slow(since: Instant, what: &str) {
+    let t = since.elapsed();
+    if t > Duration::from_millis(12) {
+        log::debug!("{} ms: {}", t.as_millis(), what.chars().take(120).collect::<String>());
     }
 }
 

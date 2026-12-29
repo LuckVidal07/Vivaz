@@ -62,6 +62,8 @@ pub struct Web {
     shown: bool,
     paused: bool,
     failed: bool,
+    /// A janela da página não recebe o mouse, então a posição vai por mensagem
+    send_mouse: bool,
     last_audio: Instant,
 }
 
@@ -87,6 +89,8 @@ impl Web {
         let file = w.main_file()?;
         let rel = file.strip_prefix(&w.root)?.to_string_lossy().into_owned();
         host::check(&place)?;
+        // No Windows os ícones ficam por cima; no KDE, o mouse atravessa a página
+        let send_mouse = cfg!(windows) || (place.click_through && !place.x11 && crate::desktop::in_kde());
         let setup = Setup { root: w.root.clone(), file: rel, place, props: page_props(w, props) };
         let mut child = Command::new(std::env::current_exe()?)
             .arg("web-view")
@@ -103,7 +107,7 @@ impl Web {
                 }
             }
         });
-        Ok(Self { child, out: Some(out), wallpaper: w.clone(), shown: false, paused: false, failed: false, last_audio: Instant::now() })
+        Ok(Self { child, out: Some(out), wallpaper: w.clone(), shown: false, paused: false, failed: false, send_mouse, last_audio: Instant::now() })
     }
 
     fn send(&mut self, v: Value) {
@@ -147,8 +151,7 @@ impl Content for Web {
             }
             let v: Vec<f32> = env.iter().chain(&env).map(|v| (v * 1000.0).round() / 1000.0).collect();
             let mut m = json!({ "audio": v });
-        // No Windows os ícones ficam por cima e a página não recebe o mouse
-        if cfg!(windows) {
+        if self.send_mouse {
             m["mouse"] = json!([pointer[0], pointer[1], pressed]);
         }
         self.send(m);

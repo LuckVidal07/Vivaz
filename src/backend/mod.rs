@@ -1,6 +1,8 @@
 //! Superfícies de papel de parede em cada servidor gráfico.
 
 #[cfg(unix)]
+mod kwin;
+#[cfg(unix)]
 mod wayland;
 #[cfg(windows)]
 pub mod windows;
@@ -47,6 +49,8 @@ pub trait Backend {
     }
     fn present(&mut self, id: u32) -> Result<()>;
     fn configure(&mut self, settings: &Settings) -> Result<()>;
+    /// Se algum wallpaper à vista pode reagir ao mouse, para quem precisa pedir a posição dele.
+    fn follow_pointer(&mut self, _: bool) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]

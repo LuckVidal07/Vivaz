@@ -1,6 +1,6 @@
 //! Editor visual de cenas. Tudo é gravado em `wallpaper.toml` a cada alteração.
 
-use super::{preview::Preview, ACCENT, BG, DANGER, MUTED, PANEL, TEXT};
+use super::{preview::Preview, theme::pal};
 use crate::{
     content::effects::{self, EffectDef},
     library,
@@ -140,8 +140,8 @@ fn link_menu(ui: &mut egui::Ui, t: &mut Table, key: &str, defs: &Defs, fits: fn(
     if names.is_empty() {
         return;
     }
-    ui.menu_button(RichText::new("ligar").size(12.0).color(MUTED), |ui| {
-        ui.label(RichText::new("Controlar pela propriedade").color(MUTED));
+    ui.menu_button(RichText::new("ligar").size(12.0).color(pal().muted), |ui| {
+        ui.label(RichText::new("Controlar pela propriedade").color(pal().muted));
         for n in names {
             if ui.button(n).clicked() {
                 t.insert(key.into(), format!("${n}").into());
@@ -156,7 +156,7 @@ fn bound_row(ui: &mut egui::Ui, t: &mut Table, key: &str, label: &str, default: 
     let Some(name) = bound(t, key).map(String::from) else { return false };
     ui.horizontal(|ui| {
         ui.label(label);
-        ui.label(RichText::new(format!("= {name}")).color(ACCENT));
+        ui.label(RichText::new(format!("= {name}")).color(pal().accent));
         if ui.small_button("soltar").clicked() {
             t.insert(key.into(), default);
         }
@@ -473,7 +473,7 @@ impl Editor {
         }
         self.layers(ctx);
         egui::SidePanel::right("inspetor")
-            .frame(Frame::new().fill(PANEL).inner_margin(14))
+            .frame(Frame::new().fill(pal().panel).inner_margin(14))
             .resizable(false)
             .exact_width(310.0)
             .show(ctx, |ui| {
@@ -482,7 +482,7 @@ impl Editor {
                     self.inspector(ui)
                 });
             });
-        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(14)).show(ctx, |ui| self.canvas(ui));
+        egui::CentralPanel::default().frame(Frame::new().fill(pal().bg).inner_margin(14)).show(ctx, |ui| self.canvas(ui));
         if let Some(p) = self.commit(ctx) {
             action.get_or_insert(Action::Saved(p));
         }
@@ -537,8 +537,10 @@ impl Editor {
     }
 
     fn welcome(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(40)).show(ctx, |ui| {
+        egui::CentralPanel::default().frame(Frame::new().fill(pal().bg).inner_margin(40)).show(ctx, |ui| {
+            super::theme::backdrop(ui.painter(), ui.max_rect().expand(40.0), pal(), 64.0);
             ui.set_max_width(520.0);
+            super::theme::window(ui, "Criar", 2, |ui| {
             ui.label(RichText::new("Criar um wallpaper").size(24.0).strong());
             ui.add_space(6.0);
             ui.label(
@@ -546,14 +548,14 @@ impl Editor {
                     "Junte imagens, partículas, textos e shaders em camadas, aplique efeitos e escolha o que \
                      poderá ser ajustado depois. Tudo é salvo automaticamente.",
                 )
-                .color(MUTED),
+                .color(pal().muted),
             );
             ui.add_space(16.0);
             ui.label("Nome");
             let edit = ui.add(egui::TextEdit::singleline(&mut self.title).hint_text("Meu wallpaper").desired_width(320.0));
             ui.add_space(8.0);
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let button = egui::Button::new(RichText::new("Criar").strong().color(BG)).fill(ACCENT);
+            let button = egui::Button::new(RichText::new("Criar").strong().color(pal().on_accent)).fill(pal().accent);
             if ui.add_sized([140.0, 34.0], button).clicked() || enter {
                 let title = if self.title.trim().is_empty() { "Meu wallpaper" } else { &self.title };
                 match Project::create(title) {
@@ -565,11 +567,12 @@ impl Editor {
                 }
             }
             ui.add_space(20.0);
-            ui.label(RichText::new("Para continuar um trabalho, selecione a cena na Biblioteca e use Editar.").color(MUTED));
+            ui.label(RichText::new("Para continuar um trabalho, selecione a cena na Biblioteca e use Editar.").color(pal().muted));
             if let Some(e) = &self.error {
                 ui.add_space(12.0);
-                ui.label(RichText::new(e).color(DANGER));
+                ui.label(RichText::new(e).color(pal().danger));
             }
+            });
         });
     }
 
@@ -583,7 +586,7 @@ impl Editor {
                 undo |= i.consume_key(Modifiers::COMMAND, Key::Z);
             });
         }
-        let frame = Frame::new().fill(PANEL).inner_margin(Margin::symmetric(14, 8));
+        let frame = Frame::new().fill(pal().panel).inner_margin(Margin::symmetric(14, 8));
         egui::TopBottomPanel::top("ferramentas").frame(frame).show(ctx, |ui| {
             let p = self.project.as_mut().unwrap();
             ui.horizontal(|ui| {
@@ -592,11 +595,11 @@ impl Editor {
                 undo |= ui.add_enabled(!p.undo.is_empty(), egui::Button::new("Desfazer")).clicked();
                 redo |= ui.add_enabled(!p.redo.is_empty(), egui::Button::new("Refazer")).clicked();
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let b = egui::Button::new(RichText::new("Aplicar ao desktop").strong().color(BG)).fill(ACCENT);
+                    let b = egui::Button::new(RichText::new("Aplicar ao desktop").strong().color(pal().on_accent)).fill(pal().accent);
                     if ui.add(b).clicked() {
                         action = Some(Action::Apply(p.root.clone()));
                     }
-                    ui.label(RichText::new("Salvo automaticamente").size(12.0).color(MUTED));
+                    ui.label(RichText::new("Salvo automaticamente").size(12.0).color(pal().muted));
                 });
             });
             if let Some(e) = self.error.clone().or_else(|| self.preview.error()) {
@@ -604,7 +607,7 @@ impl Editor {
                     if self.error.is_some() && ui.small_button("Fechar aviso").clicked() {
                         self.error = None;
                     }
-                    ui.add(egui::Label::new(RichText::new(e).color(DANGER)).wrap());
+                    ui.add(egui::Label::new(RichText::new(e).color(pal().danger)).wrap());
                 });
             }
         });
@@ -623,7 +626,7 @@ impl Editor {
     fn layers(&mut self, ctx: &egui::Context) {
         let mut pick = None;
         egui::SidePanel::left("camadas")
-            .frame(Frame::new().fill(PANEL).inner_margin(14))
+            .frame(Frame::new().fill(pal().panel).inner_margin(14))
             .resizable(false)
             .exact_width(230.0)
             .show(ctx, |ui| {
@@ -645,7 +648,7 @@ impl Editor {
                                 ui.close_menu();
                             }
                             ui.separator();
-                            ui.label(RichText::new("Partículas").color(MUTED));
+                            ui.label(RichText::new("Partículas").color(pal().muted));
                             for (name, t) in presets() {
                                 if ui.button(name).clicked() {
                                     p.add(t);
@@ -681,7 +684,7 @@ impl Editor {
                                     }
                                 }
                             }
-                            let name = RichText::new(layer_name(t)).color(TEXT);
+                            let name = RichText::new(layer_name(t)).color(pal().text);
                             let b = egui::Button::new(name).selected(p.selected == Some(i)).truncate();
                             if ui.add_sized([ui.available_width(), 26.0], b).on_hover_text(kind_label(t)).clicked() {
                                 op = Some((i, 's'));
@@ -689,7 +692,7 @@ impl Editor {
                         });
                     }
                     if n == 0 {
-                        ui.label(RichText::new("Nenhuma camada. Use Adicionar ou arraste arquivos para a janela.").color(MUTED));
+                        ui.label(RichText::new("Nenhuma camada. Use Adicionar ou arraste arquivos para a janela.").color(pal().muted));
                     }
                 });
                 ui.separator();
@@ -798,7 +801,7 @@ impl Editor {
             }
             return;
         }
-        painter.rect_stroke(area, CornerRadius::ZERO, Stroke::new(1.5_f32, ACCENT), StrokeKind::Inside);
+        painter.rect_stroke(area, CornerRadius::ZERO, Stroke::new(1.5_f32, pal().accent), StrokeKind::Inside);
         // Arrastar move a camada, se ela tiver posição
         if resp.dragged() {
             let d = resp.drag_delta();
@@ -962,7 +965,7 @@ impl Editor {
                 if ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY)).changed() {
                     t.insert("format".into(), text.into());
                 }
-                ui.label(RichText::new("%H:%M hora · %S segundos · %d/%m data · %A dia da semana").size(12.0).color(MUTED));
+                ui.label(RichText::new("%H:%M hora · %S segundos · %d/%m data · %A dia da semana").size(12.0).color(pal().muted));
                 let mut font = t.get("font").and_then(Value::as_str).unwrap_or("").to_string();
                 ui.label("Fonte");
                 if ui.add(egui::TextEdit::singleline(&mut font).hint_text("Padrão do sistema").desired_width(f32::INFINITY)).changed() {
@@ -1120,14 +1123,14 @@ fn project_panel(ui: &mut egui::Ui, doc: &mut Manifest) {
     ui.label(
         RichText::new("Aparecem na Biblioteca para quem usa o wallpaper. Ligue uma propriedade a um campo pelo botão \"ligar\" no inspetor da camada.")
             .size(12.0)
-            .color(MUTED),
+            .color(pal().muted),
     );
     let mut remove = None;
     for (key, d) in &mut doc.properties {
         ui.add_space(8.0);
         ui.push_id(key, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(key).color(ACCENT));
+                ui.label(RichText::new(key).color(pal().accent));
                 if ui.small_button("Excluir").clicked() {
                     remove = Some(key.clone());
                 }

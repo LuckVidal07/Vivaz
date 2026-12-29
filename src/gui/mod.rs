@@ -1,13 +1,15 @@
 //! Interface gráfica: biblioteca, propriedades e ajustes. Conversa com o daemon via IPC.
 
 mod editor;
+mod icon;
 mod preview;
+mod theme;
 mod thumbs;
 mod watch;
 mod worker;
 
 use crate::{
-    config::{Config, Fit, Layer, Props, X11Mode},
+    config::{AppIcon, Config, Fit, Layer, Props, Theme, X11Mode},
     ipc::{Request, Status},
     library, steam,
     manifest::{parse_color, Kind, PropKind, PropValue, Wallpaper},
@@ -22,25 +24,10 @@ use std::{
     time::{Duration, Instant},
 };
 use editor::{Action, Editor};
+use theme::pal;
 use thumbs::Thumbs;
 use watch::Watch;
 use worker::Worker;
-
-const BG: Color32 = Color32::from_rgb(0x12, 0x14, 0x19);
-const PANEL: Color32 = Color32::from_rgb(0x1a, 0x1d, 0x24);
-const CARD: Color32 = Color32::from_rgb(0x22, 0x26, 0x2f);
-const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe8, 0xec);
-const MUTED: Color32 = Color32::from_rgb(0x9a, 0xa1, 0xaf);
-const ACCENT: Color32 = Color32::from_rgb(0x4f, 0xc3, 0xa1);
-const DANGER: Color32 = Color32::from_rgb(0xf0, 0x83, 0x7a);
-
-fn icon() -> egui::IconData {
-    let png = include_bytes!("../../icones/vivaz-128.png");
-    match image::load_from_memory(png) {
-        Ok(i) => egui::IconData { width: i.width(), height: i.height(), rgba: i.into_rgba8().into_raw() },
-        Err(_) => egui::IconData::default(),
-    }
-}
 
 /// No Wayland, esperar a tela ao desenhar congela a janela enquanto ela está minimizada: o compositor não pede
 /// novos quadros, e o sistema a dá como travada. Lá o ritmo é limitado em `App::update`.
@@ -49,10 +36,11 @@ fn on_wayland() -> bool {
 }
 
 pub fn run() -> Result<()> {
+    let cfg = Config::load().unwrap_or_default();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Vivaz")
-            .with_icon(icon())
+            .with_icon(icon::window(cfg.settings.icon))
             .with_app_id("vivaz")
             .with_inner_size([1120.0, 720.0])
             .with_min_inner_size([960.0, 480.0]),
@@ -67,6 +55,7 @@ pub fn run() -> Result<()> {
 enum Tab {
     Library,
     Editor,
+    Look,
     Settings,
 }
 
@@ -76,6 +65,9 @@ enum Picked {
 }
 
 struct App {
+    /// Tema e ícone já aplicados à janela
+    look: (Theme, AppIcon),
+    icons: Vec<egui::TextureHandle>,
     /// Último quadro desenhado, quando é preciso limitar o ritmo aqui
     paced: Option<Instant>,
     cfg: Config,
@@ -100,12 +92,20 @@ struct App {
 
 impl App {
     fn new(ctx: &egui::Context) -> Self {
-        style(ctx);
         let (cfg, error) = match Config::load() {
             Ok(c) => (c, None),
             Err(e) => (Config::default(), Some(format!("{e:#}"))),
         };
+        theme::apply(ctx, cfg.settings.theme);
+        // Uma atualização do programa pode ter mudado o atalho de que o do ícone foi copiado
+        if cfg.settings.icon != AppIcon::Vivaz {
+            if let Err(e) = icon::install(cfg.settings.icon) {
+                log::warn!("ícone: {e:#}");
+            }
+        }
         Self {
+            look: (cfg.settings.theme, cfg.settings.icon),
+            icons: vec![],
             paced: on_wayland().then(Instant::now),
             watch: Watch::start(ctx.clone(), &cfg),
             notice: None,
@@ -213,13 +213,14 @@ impl App {
     }
 
     fn header(&mut self, ctx: &egui::Context) {
-        let frame = Frame::new().fill(PANEL).inner_margin(Margin::symmetric(16, 10));
-        egui::TopBottomPanel::top("topo").frame(frame).show_separator_line(false).show(ctx, |ui| {
+        let frame = Frame::new().fill(pal().header).inner_margin(Margin::symmetric(16, 10));
+        egui::TopBottomPanel::top("topo").frame(frame).show_separator_line(pal().width > 0.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Vivaz").size(20.0).strong().color(ACCENT));
+                ui.label(RichText::new("Vivaz").size(20.0).strong().color(if pal().retro { pal().text } else { pal().accent }));
                 ui.add_space(12.0);
                 ui.selectable_value(&mut self.tab, Tab::Library, "Biblioteca");
                 ui.selectable_value(&mut self.tab, Tab::Editor, "Criar");
+                ui.selectable_value(&mut self.tab, Tab::Look, "Aparência");
                 ui.selectable_value(&mut self.tab, Tab::Settings, "Ajustes");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let paused = self.status.as_ref().is_some_and(|s| s.paused);
@@ -245,24 +246,24 @@ impl App {
             });
         });
         if let Some(n) = self.notice.clone() {
-            let frame = Frame::new().fill(Color32::from_rgb(0x1c, 0x33, 0x2c)).inner_margin(Margin::symmetric(16, 8));
+            let frame = Frame::new().fill(pal().notice_bg).inner_margin(Margin::symmetric(16, 8));
             egui::TopBottomPanel::top("aviso").frame(frame).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if ui.button("Fechar").clicked() {
                         self.notice = None;
                     }
-                    ui.label(RichText::new(n).color(ACCENT));
+                    ui.label(RichText::new(n).color(pal().accent));
                 });
             });
         }
         if let Some(e) = self.error.clone() {
-            let frame = Frame::new().fill(Color32::from_rgb(0x3a, 0x20, 0x22)).inner_margin(Margin::symmetric(16, 8));
+            let frame = Frame::new().fill(pal().error_bg).inner_margin(Margin::symmetric(16, 8));
             egui::TopBottomPanel::top("erro").frame(frame).show(ctx, |ui| {
                 ui.horizontal_top(|ui| {
                     if ui.button("Fechar").clicked() {
                         self.error = None;
                     }
-                    ui.add(egui::Label::new(RichText::new(e).color(DANGER)).wrap());
+                    ui.add(egui::Label::new(RichText::new(e).color(pal().danger)).wrap());
                 });
             });
         }
@@ -279,7 +280,7 @@ impl App {
         if visible.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() * 0.4);
-                ui.label(RichText::new("Nenhum wallpaper encontrado").color(MUTED));
+                ui.label(RichText::new("Nenhum wallpaper encontrado").color(pal().muted));
                 ui.add_space(10.0);
                 if ui.button("Procurar na Oficina da Steam").clicked() {
                     self.open_steam(&steam::browse(&self.search));
@@ -312,11 +313,13 @@ impl App {
         });
         let selected = self.selected.as_deref() == Some(&w.path);
         let active = self.is_active(&w.path);
-        let radius = CornerRadius::same(8);
+        let c = pal();
+        let radius = c.corners();
         let p = ui.painter();
-        p.rect_filled(rect, radius, CARD);
-        let img = egui::Rect::from_min_size(rect.min, vec2(size.x, size.x * 9.0 / 16.0));
-        let top = CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 };
+        theme::card(p, rect);
+        let bar = if c.retro { theme::TITLE } else { 0.0 };
+        let img = egui::Rect::from_min_size(rect.min + vec2(0.0, bar), vec2(size.x, size.x * 9.0 / 16.0));
+        let top = if c.retro { CornerRadius::ZERO } else { CornerRadius { sw: 0, se: 0, ..radius } };
         let supported = w.manifest.kind != Kind::Unsupported;
         match self.thumbs.get(w) {
             Some(t) => {
@@ -331,9 +334,9 @@ impl App {
                 egui::Image::new(&t).uv(uv).tint(tint).corner_radius(top).paint_at(ui, img);
             }
             None => {
-                p.rect_filled(img, top, BG);
+                p.rect_filled(img, top, pal().bg);
                 let label = if self.thumbs.failed(w) { "Sem prévia" } else { "Gerando prévia…" };
-                p.text(img.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(13.0), MUTED);
+                p.text(img.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(13.0), pal().muted);
             }
         }
         let text = |y: f32, s: String, size: f32, color: Color32| {
@@ -342,16 +345,20 @@ impl App {
             let galley = ui.fonts(|f| f.layout_job(job));
             p.galley(egui::pos2(rect.left() + 10.0, img.bottom() + y), galley, color);
         };
-        text(7.0, w.manifest.title.clone(), 14.5, TEXT);
-        let (sub, color) =
-            if active { (format!("{} · em uso", w.manifest.kind.label()), ACCENT) } else { (w.manifest.kind.label().into(), MUTED) };
-        text(27.0, sub, 12.5, color);
-        let stroke = if selected {
-            Stroke::new(2.0_f32, ACCENT)
-        } else if resp.hovered() || resp.has_focus() {
-            Stroke::new(1.0_f32, MUTED)
+        if c.retro {
+            theme::title_bar(p, rect, &w.manifest.title, i);
         } else {
-            Stroke::NONE
+            text(7.0, w.manifest.title.clone(), 14.5, c.text);
+        }
+        let (sub, color) =
+            if active { (format!("{} · em uso", w.manifest.kind.label()), pal().accent) } else { (w.manifest.kind.label().into(), pal().muted) };
+        text(if c.retro { 4.0 } else { 27.0 }, sub, 12.5, color);
+        let stroke = if selected {
+            Stroke::new(if c.retro { 4.0_f32 } else { 2.0 }, c.accent)
+        } else if resp.hovered() || resp.has_focus() {
+            Stroke::new(c.width.max(1.0) + if c.retro { 1.0 } else { 0.0 }, if c.retro { c.selected } else { c.muted })
+        } else {
+            c.outline()
         };
         p.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
 
@@ -382,19 +389,19 @@ impl App {
     fn details(&mut self, ui: &mut egui::Ui) {
         let Some(w) = self.items.iter().find(|w| Some(&w.path) == self.selected.as_ref()).cloned() else {
             ui.add_space(8.0);
-            ui.label(RichText::new("Selecione um wallpaper para ver suas opções.").color(MUTED));
+            ui.label(RichText::new("Selecione um wallpaper para ver suas opções.").color(pal().muted));
             return;
         };
         ui.add(egui::Label::new(RichText::new(&w.manifest.title).size(18.0).strong()).wrap());
         let author = if w.manifest.author.is_empty() { String::new() } else { format!(" · {}", w.manifest.author) };
-        ui.label(RichText::new(format!("{}{author}", w.manifest.kind.label())).color(MUTED));
+        ui.label(RichText::new(format!("{}{author}", w.manifest.kind.label())).color(pal().muted));
         if !w.manifest.description.is_empty() {
             ui.add_space(4.0);
             ui.label(&w.manifest.description);
         }
         ui.add_space(12.0);
         if let Some(n) = &w.note {
-            ui.label(RichText::new(n).color(DANGER));
+            ui.label(RichText::new(n).color(pal().danger));
             return;
         }
 
@@ -410,7 +417,7 @@ impl App {
             });
             ui.add_space(6.0);
         }
-        let button = egui::Button::new(RichText::new(if self.applying.as_ref() == Some(&w.path) { "Preparando…" } else { "Aplicar" }).strong().color(BG)).fill(ACCENT);
+        let button = egui::Button::new(RichText::new(if self.applying.as_ref() == Some(&w.path) { "Preparando…" } else { "Aplicar" }).strong().color(pal().on_accent)).fill(pal().accent);
         if ui.add_sized([ui.available_width(), 34.0], button).clicked() {
             self.apply(w.path.clone());
         }
@@ -436,7 +443,7 @@ impl App {
         for o in outputs.iter().filter(|o| o.wallpaper.as_ref() == Some(&w.path)) {
             if let Some(e) = &o.error {
                 ui.add_space(6.0);
-                ui.label(RichText::new(format!("{}: {e}", o.name)).color(DANGER));
+                ui.label(RichText::new(format!("{}: {e}", o.name)).color(pal().danger));
             }
         }
         if !w.manifest.properties.is_empty() {
@@ -509,7 +516,7 @@ impl App {
                             );
                             new = d.pick_file().map(|p| PropValue::Text(p.to_string_lossy().into_owned()));
                         }
-                        ui.add(egui::Label::new(RichText::new(name).color(MUTED)).truncate());
+                        ui.add(egui::Label::new(RichText::new(name).color(pal().muted)).truncate());
                     });
                 }
                 _ => {}
@@ -526,6 +533,82 @@ impl App {
                 self.worker.send(Request::Property { path: w.path.clone(), key, value: None });
             }
         }
+    }
+
+    fn look(&mut self, ui: &mut egui::Ui) {
+        let title = |ui: &mut egui::Ui, t: &str, hint: &str| {
+            ui.label(RichText::new(t).size(16.0).strong());
+            ui.label(RichText::new(hint).color(pal().muted));
+            ui.add_space(8.0);
+        };
+        let before = self.cfg.settings.clone();
+        let s = &mut self.cfg.settings;
+        ui.set_max_width(600.0);
+        theme::window(ui, "Tema", 0, |ui| {
+            title(ui, "Tema da janela", "Muda na hora, sem afetar o papel de parede.");
+            egui::Grid::new("temas").spacing(vec2(14.0, 14.0)).show(ui, |ui| {
+                for (i, t) in theme::ALL.into_iter().enumerate() {
+                    let c = theme::of(t);
+                    if choice(ui, vec2(170.0, 132.0), c.name, s.theme == t, |p, r| {
+                        theme::sample(p, egui::Rect::from_min_size(r.min, vec2(r.width(), 100.0)), t);
+                    })
+                    .on_hover_text(c.about)
+                    .clicked()
+                    {
+                        s.theme = t;
+                    }
+                    if i % 3 == 2 {
+                        ui.end_row();
+                    }
+                }
+            });
+        });
+        ui.add_space(20.0);
+        if self.icons.is_empty() {
+            self.icons = icon::ALL
+                .iter()
+                .map(|(i, name)| {
+                    let img = icon::draw(*i, 128).unwrap_or_default();
+                    let img = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], &img);
+                    ui.ctx().load_texture(format!("icone {name}"), img, egui::TextureOptions::LINEAR)
+                })
+                .collect();
+        }
+        theme::window(ui, "Ícone", 1, |ui| {
+            title(ui, "Ícone do aplicativo", "Aparece no menu de aplicativos e na barra de tarefas.");
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                for ((i, name), t) in icon::ALL.into_iter().zip(&self.icons) {
+                    if choice(ui, vec2(83.0, 100.0), name, s.icon == i, |p, r| {
+                        let at = egui::Rect::from_center_size(egui::pos2(r.center().x, r.top() + 38.0), vec2(56.0, 56.0));
+                        p.image(t.id(), at, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                    })
+                    .clicked()
+                    {
+                        s.icon = i;
+                    }
+                }
+            });
+        });
+        if *s != before {
+            self.push_settings();
+        }
+        ui.add_space(20.0);
+    }
+
+    /// Leva à janela o tema e o ícone escolhidos, também quando mudam por fora.
+    fn dress(&mut self, ctx: &egui::Context) {
+        let want = (self.cfg.settings.theme, self.cfg.settings.icon);
+        if self.look.0 != want.0 {
+            theme::apply(ctx, want.0);
+        }
+        if self.look.1 != want.1 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(icon::window(want.1)))));
+            if let Err(e) = icon::install(want.1) {
+                self.error = Some(format!("Não foi possível trocar o ícone: {e:#}"));
+            }
+        }
+        self.look = want;
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {
@@ -577,7 +660,7 @@ impl App {
             }
             #[cfg(unix)]
             ui.checkbox(&mut s.click_through, "Deixar o mouse passar para a área de trabalho").on_hover_text(
-                "Mantém o botão direito da área de trabalho funcionando (KDE). Desligue para o wallpaper reagir ao mouse.",
+                "Mantém o botão direito da área de trabalho funcionando (KDE). Desligue para o wallpaper também reagir aos cliques.",
             );
         }
 
@@ -593,7 +676,7 @@ impl App {
         ui.checkbox(&mut s.tray, "Mostrar o ícone na bandeja do sistema").on_hover_text("Clique direito para trocar o papel de parede, pausar ou silenciar sem abrir esta janela.");
 
         section(ui, "Pastas da biblioteca");
-        ui.label(RichText::new(library::user_dir().display().to_string()).color(MUTED));
+        ui.label(RichText::new(library::user_dir().display().to_string()).color(pal().muted));
         let mut remove = None;
         for (i, d) in s.library.iter().enumerate() {
             ui.horizontal(|ui| {
@@ -629,7 +712,7 @@ impl App {
                 1 => "1 wallpaper na playlist".into(),
                 n => format!("{n} wallpapers na playlist"),
             };
-            ui.label(RichText::new(text).color(MUTED));
+            ui.label(RichText::new(text).color(pal().muted));
         });
         if self.cfg.playlist != before {
             self.push_playlist();
@@ -654,10 +737,10 @@ impl App {
         }
         if let Some(s) = &self.status {
             section(ui, "Estado");
-            ui.label(RichText::new(format!("{} · {}", s.backend, s.renderer)).color(MUTED));
+            ui.label(RichText::new(format!("{} · {}", s.backend, s.renderer)).color(pal().muted));
             for o in &s.outputs {
                 let state = o.state();
-                ui.label(RichText::new(format!("{} · {}x{} · {state}", o.name, o.width, o.height)).color(MUTED));
+                ui.label(RichText::new(format!("{} · {}x{} · {state}", o.name, o.width, o.height)).color(pal().muted));
             }
         }
         ui.add_space(20.0);
@@ -671,10 +754,11 @@ impl eframe::App for App {
             *last = Instant::now();
         }
         self.receive();
+        self.dress(ctx);
         self.header(ctx);
         if self.tab == Tab::Library {
             egui::SidePanel::right("detalhes")
-                .frame(Frame::new().fill(PANEL).inner_margin(16))
+                .frame(Frame::new().fill(pal().panel).inner_margin(16))
                 .resizable(false)
                 .exact_width(290.0)
                 .show(ctx, |ui| {
@@ -695,14 +779,39 @@ impl eframe::App for App {
             }
             return;
         }
-        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(16)).show(ctx, |ui| match self.tab {
-            Tab::Library => self.library(ui),
-            _ => {
-                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.settings(ui));
+        egui::CentralPanel::default().frame(Frame::new().fill(pal().bg).inner_margin(16)).show(ctx, |ui| {
+            theme::backdrop(ui.painter(), ui.max_rect().expand(16.0), pal(), 64.0);
+            match self.tab {
+                Tab::Library => self.library(ui),
+                Tab::Look => {
+                    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.look(ui));
+                }
+                _ => {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            ui.set_max_width(600.0);
+                            theme::window(ui, "Ajustes", 1, |ui| self.settings(ui));
+                        });
+                }
             }
         });
         ctx.request_repaint_after(Duration::from_secs(1));
     }
+}
+
+/// Opção com desenho e nome, para escolher uma entre várias.
+fn choice(ui: &mut egui::Ui, size: egui::Vec2, name: &str, on: bool, draw: impl FnOnce(&egui::Painter, egui::Rect)) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name));
+    let (c, p) = (pal(), ui.painter());
+    p.rect_filled(rect, c.corners(), if on { c.selected } else { c.button });
+    draw(p, rect.shrink(4.0));
+    let ink = if on { c.on_selected } else { c.text };
+    p.text(egui::pos2(rect.center().x, rect.bottom() - 14.0), egui::Align2::CENTER_CENTER, name, FontId::proportional(13.5), ink);
+    let line = if on || resp.hovered() || resp.has_focus() { Stroke::new(2.0_f32, c.accent) } else { c.outline() };
+    p.rect_stroke(rect, c.corners(), line, StrokeKind::Inside);
+    resp
 }
 
 /// Cria um atalho na pasta do usuário, sem copiar o arquivo.
@@ -720,26 +829,4 @@ fn add_file(file: &Path) -> Result<PathBuf> {
         r.with_context(|| format!("criando {}", link.display()))?;
     }
     Ok(w.path)
-}
-
-fn style(ctx: &egui::Context) {
-    ctx.set_theme(egui::Theme::Dark);
-    ctx.style_mut_of(egui::Theme::Dark, |s| {
-        for f in s.text_styles.values_mut() {
-            f.size = f.size.max(11.0) + 1.5;
-        }
-        s.spacing.button_padding = vec2(10.0, 5.0);
-        s.spacing.item_spacing = vec2(8.0, 6.0);
-        let v = &mut s.visuals;
-        v.panel_fill = BG;
-        v.extreme_bg_color = CARD;
-        v.selection.bg_fill = Color32::from_rgb(0x2b, 0x5e, 0x51);
-        v.selection.stroke = Stroke::new(1.0_f32, TEXT);
-        v.widgets.noninteractive.fg_stroke.color = TEXT;
-        v.widgets.inactive.fg_stroke.color = TEXT;
-        v.slider_trailing_fill = true;
-        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
-            w.corner_radius = CornerRadius::same(4);
-        }
-    });
 }

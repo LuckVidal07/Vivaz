@@ -39,6 +39,32 @@ pub enum X11Mode {
     Desktop,
 }
 
+/// Visual da janela
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Vivaz,
+    Retro,
+    Grafite,
+    Claro,
+    Noite,
+    Neon,
+}
+
+/// Ícone do aplicativo no menu e na barra de tarefas
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppIcon {
+    #[default]
+    Vivaz,
+    Retro,
+    Grafite,
+    Claro,
+    Noite,
+    Neon,
+}
+
 /// Ajustes gerais, editáveis pela interface e pela CLI.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,9 +87,11 @@ pub struct Settings {
     pub hwdec: String,
     pub layer: Layer,
     /// No Wayland, deixa o mouse passar para a área de trabalho que fica atrás (menus e ícones do KDE).
-    /// Em troca, o wallpaper não reage a ele
+    /// O wallpaper deixa de receber os cliques; a posição, só no KDE continua chegando
     pub click_through: bool,
     pub x11_mode: X11Mode,
+    pub theme: Theme,
+    pub icon: AppIcon,
     pub library: Vec<PathBuf>,
 }
 
@@ -84,6 +112,8 @@ impl Default for Settings {
             layer: Layer::Background,
             click_through: crate::desktop::in_kde(),
             x11_mode: X11Mode::Override,
+            theme: Theme::Vivaz,
+            icon: AppIcon::Vivaz,
             library: Vec::new(),
         }
     }

@@ -11,7 +11,7 @@ use crate::{
     config::Config,
     ipc::{self, Request},
     library,
-    manifest::Kind,
+    manifest::{Kind, Wallpaper},
     steam,
 };
 use anyhow::Result;
@@ -115,7 +115,9 @@ fn short(s: &str, max: usize) -> String {
 
 pub fn title(cfg: &Config) -> Option<String> {
     let path = cfg.wallpaper.as_ref().or(cfg.outputs.values().next())?;
-    items(cfg).into_iter().find(|i| i.1 == *path).map(|i| i.0)
+    let known = items(cfg).into_iter().find(|i| i.1 == *path).map(|i| i.0);
+    // Pode estar fora da biblioteca, se foi escolhido pelo caminho
+    known.or_else(|| Wallpaper::load(path).ok().map(|w| w.manifest.title))
 }
 
 pub fn menu() -> Vec<Entry> {
