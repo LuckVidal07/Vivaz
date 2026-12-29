@@ -1,5 +1,6 @@
 //! X11: uma janela por monitor, no fundo da pilha e transparente a cliques.
 
+use crate::lang::tr;
 use super::{Backend, Output};
 use crate::{
     config::{Settings, X11Mode},
@@ -82,22 +83,22 @@ pub struct X11 {
 
 impl X11 {
     pub fn new(s: &Settings) -> Result<Self> {
-        let (conn, screen) = x11rb::connect(None).context("conectando ao X11")?;
+        let (conn, screen) = x11rb::connect(None).context(tr!("conectando ao X11", "connecting to X11"))?;
         let atoms = Atoms::new(&conn)?.reply()?;
         let sc = &conn.setup().roots[screen];
         let (root, visual) = (sc.root, sc.root_visual);
-        let version = conn.randr_query_version(1, 5)?.reply().context("RandR não disponível")?;
+        let version = conn.randr_query_version(1, 5)?.reply().context(tr!("RandR não disponível", "RandR not available"))?;
         if (version.major_version, version.minor_version) < (1, 5) {
-            bail!("é necessário RandR 1.5 ou mais novo");
+            bail!(tr!("é necessário RandR 1.5 ou mais novo", "RandR 1.5 or newer is required"));
         }
         conn.randr_select_input(root, randr::NotifyMask::SCREEN_CHANGE | randr::NotifyMask::OUTPUT_CHANGE)?;
 
         // SAFETY: o display do Xlib é guardado em `Self` e solto depois do EGL.
         let (display, egl) = unsafe {
-            let x = xlib::Xlib::open().context("libX11 não encontrada")?;
+            let x = xlib::Xlib::open().context(tr!("libX11 não encontrada", "libX11 not found"))?;
             let d = (x.XOpenDisplay)(std::ptr::null());
             if d.is_null() {
-                bail!("XOpenDisplay falhou");
+                bail!(tr!("XOpenDisplay falhou", "XOpenDisplay failed"));
             }
             let display = Display(x, d);
             let egl = Egl::new(Native::X11(d.cast(), visual))?;
@@ -299,7 +300,7 @@ impl Backend for X11 {
         if changed {
             self.rebuild()?;
         }
-        self.update_pointer().context("a conexão com o X11 foi encerrada")?;
+        self.update_pointer().context(tr!("a conexão com o X11 foi encerrada", "the connection to X11 was closed"))?;
         if self.checked.elapsed() > Duration::from_millis(500) {
             self.checked = Instant::now();
             // A janela ativa pode fechar no meio da consulta; nesse caso, nada está cobrindo.
@@ -316,7 +317,7 @@ impl Backend for X11 {
     }
 
     fn make_current(&mut self, id: u32) -> Result<()> {
-        let m = self.monitors.iter().find(|m| m.id == id).context("monitor removido")?;
+        let m = self.monitors.iter().find(|m| m.id == id).context(tr!("monitor removido", "monitor removed"))?;
         self.egl.make_current(Some(m.surface))?;
         // Com vários monitores, esperar o vsync de cada um dividiria a taxa de quadros.
         self.egl.swap_interval(i32::from(self.monitors.len() == 1));
@@ -324,7 +325,7 @@ impl Backend for X11 {
     }
 
     fn present(&mut self, id: u32) -> Result<()> {
-        let m = self.monitors.iter().find(|m| m.id == id).context("monitor removido")?;
+        let m = self.monitors.iter().find(|m| m.id == id).context(tr!("monitor removido", "monitor removed"))?;
         self.egl.swap(m.surface)
     }
 

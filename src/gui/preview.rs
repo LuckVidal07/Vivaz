@@ -1,5 +1,6 @@
 //! Renderiza a cena em edição numa thread própria, com contexto OpenGL separado da interface.
 
+use crate::lang::trf;
 use crate::{
     audio::Audio,
     config::{Props, Settings},
@@ -38,7 +39,7 @@ impl Preview {
         let t = s.clone();
         std::thread::spawn(move || {
             if let Err(e) = run(&t, &ctx) {
-                t.0.lock().unwrap().error = Some(format!("prévia indisponível: {e:#}"));
+                t.0.lock().unwrap().error = Some(trf!("prévia indisponível: {e:#}", "preview unavailable: {e:#}"));
                 ctx.request_repaint();
             }
         });

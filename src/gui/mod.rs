@@ -8,8 +8,9 @@ mod thumbs;
 mod watch;
 mod worker;
 
+use crate::lang::{pick, tr, trf};
 use crate::{
-    config::{AppIcon, Config, Fit, Layer, Props, Theme, X11Mode},
+    config::{AppIcon, Config, Fit, Language, Layer, Props, Theme, X11Mode},
     ipc::{Request, Status},
     library, steam,
     manifest::{parse_color, Kind, PropKind, PropValue, Wallpaper},
@@ -48,7 +49,7 @@ pub fn run() -> Result<()> {
         ..Default::default()
     };
     eframe::run_native("vivaz", options, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))))
-        .map_err(|e| anyhow::anyhow!("não foi possível abrir a janela: {e}"))
+        .map_err(|e| anyhow::anyhow!(trf!("não foi possível abrir a janela: {e}", "could not open the window: {e}")))
 }
 
 #[derive(PartialEq)]
@@ -150,8 +151,8 @@ impl App {
             let new: Vec<&Wallpaper> = items.iter().filter(|w| !self.items.iter().any(|o| o.path == w.path)).collect();
             if let Some(first) = new.first() {
                 self.notice = Some(match new.len() {
-                    1 => format!("Adicionado à Biblioteca: {}", first.manifest.title),
-                    n => format!("{n} wallpapers adicionados à Biblioteca"),
+                    1 => trf!("Adicionado à Biblioteca: {}", "Added to the Library: {}", first.manifest.title),
+                    n => trf!("{n} wallpapers adicionados à Biblioteca", "{n} wallpapers added to the Library"),
                 });
                 self.selected = Some(first.path.clone());
             }
@@ -195,11 +196,11 @@ impl App {
         std::thread::spawn(move || {
             let d = rfd::FileDialog::new();
             let p = if folder {
-                d.set_title("Pasta com wallpapers").pick_folder().map(Picked::Folder)
+                d.set_title(tr!("Pasta com wallpapers", "Folder with wallpapers")).pick_folder().map(Picked::Folder)
             } else {
-                d.set_title("Adicionar wallpaper")
+                d.set_title(tr!("Adicionar wallpaper", "Add wallpaper"))
                     .add_filter(
-                        "Vídeos, imagens e shaders",
+                        tr!("Vídeos, imagens e shaders", "Videos, images and shaders"),
                         &["mp4", "webm", "mkv", "mov", "avi", "gif", "png", "jpg", "jpeg", "webp", "bmp", "glsl", "frag"],
                     )
                     .pick_file()
@@ -218,29 +219,29 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Vivaz").size(20.0).strong().color(if pal().retro { pal().text } else { pal().accent }));
                 ui.add_space(12.0);
-                ui.selectable_value(&mut self.tab, Tab::Library, "Biblioteca");
-                ui.selectable_value(&mut self.tab, Tab::Editor, "Criar");
-                ui.selectable_value(&mut self.tab, Tab::Look, "Aparência");
-                ui.selectable_value(&mut self.tab, Tab::Settings, "Ajustes");
+                ui.selectable_value(&mut self.tab, Tab::Library, tr!("Biblioteca", "Library"));
+                ui.selectable_value(&mut self.tab, Tab::Editor, tr!("Criar", "Create"));
+                ui.selectable_value(&mut self.tab, Tab::Look, tr!("Aparência", "Appearance"));
+                ui.selectable_value(&mut self.tab, Tab::Settings, tr!("Ajustes", "Settings"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let paused = self.status.as_ref().is_some_and(|s| s.paused);
                     let connected = self.status.is_some();
-                    let label = if paused { "Retomar" } else { "Pausar" };
+                    let label = if paused { tr!("Retomar", "Resume") } else { tr!("Pausar", "Pause") };
                     if ui.add_enabled(connected, egui::Button::new(label)).clicked() {
                         self.worker.send(Request::Pause { paused: Some(!paused) });
                     }
                     if self.tab == Tab::Library {
-                        if ui.button("Adicionar pasta…").clicked() {
+                        if ui.button(tr!("Adicionar pasta…", "Add folder…")).clicked() {
                             self.pick(ctx, true);
                         }
-                        if ui.button("Adicionar arquivo…").clicked() {
+                        if ui.button(tr!("Adicionar arquivo…", "Add file…")).clicked() {
                             self.pick(ctx, false);
                         }
-                        let tip = "Abre a Oficina do Wallpaper Engine na Steam, já com o texto da busca. O que você assinar aparece aqui sozinho.";
-                        if ui.button("Oficina da Steam").on_hover_text(tip).clicked() {
+                        let tip = tr!("Abre a Oficina do Wallpaper Engine na Steam, já com o texto da busca. O que você assinar aparece aqui sozinho.", "Opens the Wallpaper Engine Workshop on Steam with your search text. Whatever you subscribe to shows up here by itself.");
+                        if ui.button(tr!("Oficina da Steam", "Steam Workshop")).on_hover_text(tip).clicked() {
                             self.open_steam(&steam::browse(&self.search));
                         }
-                        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Buscar").desired_width(180.0));
+                        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(tr!("Buscar", "Search")).desired_width(180.0));
                     }
                 });
             });
@@ -249,7 +250,7 @@ impl App {
             let frame = Frame::new().fill(pal().notice_bg).inner_margin(Margin::symmetric(16, 8));
             egui::TopBottomPanel::top("aviso").frame(frame).show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Fechar").clicked() {
+                    if ui.button(tr!("Fechar", "Close")).clicked() {
                         self.notice = None;
                     }
                     ui.label(RichText::new(n).color(pal().accent));
@@ -260,7 +261,7 @@ impl App {
             let frame = Frame::new().fill(pal().error_bg).inner_margin(Margin::symmetric(16, 8));
             egui::TopBottomPanel::top("erro").frame(frame).show(ctx, |ui| {
                 ui.horizontal_top(|ui| {
-                    if ui.button("Fechar").clicked() {
+                    if ui.button(tr!("Fechar", "Close")).clicked() {
                         self.error = None;
                     }
                     ui.add(egui::Label::new(RichText::new(e).color(pal().danger)).wrap());
@@ -280,9 +281,9 @@ impl App {
         if visible.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() * 0.4);
-                ui.label(RichText::new("Nenhum wallpaper encontrado").color(pal().muted));
+                ui.label(RichText::new(tr!("Nenhum wallpaper encontrado", "No wallpapers found")).color(pal().muted));
                 ui.add_space(10.0);
-                if ui.button("Procurar na Oficina da Steam").clicked() {
+                if ui.button(tr!("Procurar na Oficina da Steam", "Search the Steam Workshop")).clicked() {
                     self.open_steam(&steam::browse(&self.search));
                 }
             });
@@ -335,7 +336,7 @@ impl App {
             }
             None => {
                 p.rect_filled(img, top, pal().bg);
-                let label = if self.thumbs.failed(w) { "Sem prévia" } else { "Gerando prévia…" };
+                let label = if self.thumbs.failed(w) { tr!("Sem prévia", "No preview") } else { tr!("Gerando prévia…", "Creating preview…") };
                 p.text(img.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(13.0), pal().muted);
             }
         }
@@ -351,7 +352,7 @@ impl App {
             text(7.0, w.manifest.title.clone(), 14.5, c.text);
         }
         let (sub, color) =
-            if active { (format!("{} · em uso", w.manifest.kind.label()), pal().accent) } else { (w.manifest.kind.label().into(), pal().muted) };
+            if active { (trf!("{} · em uso", "{} · in use", w.manifest.kind.label()), pal().accent) } else { (w.manifest.kind.label().into(), pal().muted) };
         text(if c.retro { 4.0 } else { 27.0 }, sub, 12.5, color);
         let stroke = if selected {
             Stroke::new(if c.retro { 4.0_f32 } else { 2.0 }, c.accent)
@@ -389,7 +390,7 @@ impl App {
     fn details(&mut self, ui: &mut egui::Ui) {
         let Some(w) = self.items.iter().find(|w| Some(&w.path) == self.selected.as_ref()).cloned() else {
             ui.add_space(8.0);
-            ui.label(RichText::new("Selecione um wallpaper para ver suas opções.").color(pal().muted));
+            ui.label(RichText::new(tr!("Selecione um wallpaper para ver suas opções.", "Select a wallpaper to see its options.")).color(pal().muted));
             return;
         };
         ui.add(egui::Label::new(RichText::new(&w.manifest.title).size(18.0).strong()).wrap());
@@ -407,9 +408,9 @@ impl App {
 
         let outputs = self.status.as_ref().map(|s| s.outputs.clone()).unwrap_or_default();
         if outputs.len() > 1 {
-            let label = self.target.clone().unwrap_or_else(|| "Todos os monitores".into());
+            let label = self.target.clone().unwrap_or_else(|| tr!("Todos os monitores", "All monitors").into());
             egui::ComboBox::from_id_salt("monitor").selected_text(label).width(ui.available_width()).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.target, None, "Todos os monitores");
+                ui.selectable_value(&mut self.target, None, tr!("Todos os monitores", "All monitors"));
                 for o in &outputs {
                     let text = format!("{} ({}x{})", o.name, o.width, o.height);
                     ui.selectable_value(&mut self.target, Some(o.name.clone()), text);
@@ -417,22 +418,22 @@ impl App {
             });
             ui.add_space(6.0);
         }
-        let button = egui::Button::new(RichText::new(if self.applying.as_ref() == Some(&w.path) { "Preparando…" } else { "Aplicar" }).strong().color(pal().on_accent)).fill(pal().accent);
+        let button = egui::Button::new(RichText::new(if self.applying.as_ref() == Some(&w.path) { tr!("Preparando…", "Preparing…") } else { tr!("Aplicar", "Apply") }).strong().color(pal().on_accent)).fill(pal().accent);
         if ui.add_sized([ui.available_width(), 34.0], button).clicked() {
             self.apply(w.path.clone());
         }
-        if w.manifest.kind == Kind::Scene && ui.add_sized([ui.available_width(), 30.0], egui::Button::new("Editar")).clicked() {
+        if w.manifest.kind == Kind::Scene && ui.add_sized([ui.available_width(), 30.0], egui::Button::new(tr!("Editar", "Edit"))).clicked() {
             self.editor.open(&w.path);
             self.tab = Tab::Editor;
         }
         if let Some(id) = steam::item_id(&w.path) {
-            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("Ver na Oficina")).on_hover_text("Página do autor na Steam: avaliar, comentar ou cancelar a assinatura").clicked() {
+            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(tr!("Ver na Oficina", "View in Workshop"))).on_hover_text(tr!("Página do autor na Steam: avaliar, comentar ou cancelar a assinatura", "The item's Steam page: rate, comment or unsubscribe")).clicked() {
                 self.open_steam(&steam::item(id));
             }
         }
         ui.add_space(4.0);
         let mut listed = self.cfg.playlist.items.contains(&w.path);
-        if ui.checkbox(&mut listed, "Incluir na playlist").changed() {
+        if ui.checkbox(&mut listed, tr!("Incluir na playlist", "Include in playlist")).changed() {
             if listed {
                 self.cfg.playlist.items.push(w.path.clone());
             } else {
@@ -509,9 +510,9 @@ impl App {
                     ui.label(label);
                     let name = Path::new(t).file_name().map_or("Original".into(), |n| n.to_string_lossy().into_owned());
                     ui.horizontal(|ui| {
-                        if ui.button("Escolher…").clicked() {
+                        if ui.button(tr!("Escolher…", "Choose…")).clicked() {
                             let d = rfd::FileDialog::new().add_filter(
-                                "Imagens e vídeos",
+                                tr!("Imagens e vídeos", "Images and videos"),
                                 &["png", "jpg", "jpeg", "webp", "bmp", "gif", "mp4", "webm", "mkv", "mov"],
                             );
                             new = d.pick_file().map(|p| PropValue::Text(p.to_string_lossy().into_owned()));
@@ -527,7 +528,7 @@ impl App {
                 self.worker.send(Request::Property { path: w.path.clone(), key: key.clone(), value: Some(v) });
             }
         }
-        if ui.add_enabled(!user.is_empty(), egui::Button::new("Restaurar padrões")).clicked() {
+        if ui.add_enabled(!user.is_empty(), egui::Button::new(tr!("Restaurar padrões", "Restore defaults"))).clicked() {
             self.cfg.properties.remove(&id);
             for key in user.into_keys().filter(|k| w.manifest.properties.contains_key(k)) {
                 self.worker.send(Request::Property { path: w.path.clone(), key, value: None });
@@ -544,15 +545,15 @@ impl App {
         let before = self.cfg.settings.clone();
         let s = &mut self.cfg.settings;
         ui.set_max_width(600.0);
-        theme::window(ui, "Tema", 0, |ui| {
-            title(ui, "Tema da janela", "Muda na hora, sem afetar o papel de parede.");
+        theme::window(ui, tr!("Tema", "Theme"), 0, |ui| {
+            title(ui, tr!("Tema da janela", "Window theme"), tr!("Muda na hora, sem afetar o papel de parede.", "Changes instantly, without affecting the wallpaper."));
             egui::Grid::new("temas").spacing(vec2(14.0, 14.0)).show(ui, |ui| {
                 for (i, t) in theme::ALL.into_iter().enumerate() {
                     let c = theme::of(t);
-                    if choice(ui, vec2(170.0, 132.0), c.name, s.theme == t, |p, r| {
+                    if choice(ui, vec2(170.0, 132.0), pick(c.name), s.theme == t, |p, r| {
                         theme::sample(p, egui::Rect::from_min_size(r.min, vec2(r.width(), 100.0)), t);
                     })
-                    .on_hover_text(c.about)
+                    .on_hover_text(pick(c.about))
                     .clicked()
                     {
                         s.theme = t;
@@ -567,19 +568,19 @@ impl App {
         if self.icons.is_empty() {
             self.icons = icon::ALL
                 .iter()
-                .map(|(i, name)| {
+                .map(|(i, _)| {
                     let img = icon::draw(*i, 128).unwrap_or_default();
                     let img = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], &img);
-                    ui.ctx().load_texture(format!("icone {name}"), img, egui::TextureOptions::LINEAR)
+                    ui.ctx().load_texture(format!("icone {i:?}"), img, egui::TextureOptions::LINEAR)
                 })
                 .collect();
         }
-        theme::window(ui, "Ícone", 1, |ui| {
-            title(ui, "Ícone do aplicativo", "Aparece no menu de aplicativos e na barra de tarefas.");
+        theme::window(ui, tr!("Ícone", "Icon"), 1, |ui| {
+            title(ui, tr!("Ícone do aplicativo", "App icon"), tr!("Aparece no menu de aplicativos e na barra de tarefas.", "Shown in the application menu and the taskbar."));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 for ((i, name), t) in icon::ALL.into_iter().zip(&self.icons) {
-                    if choice(ui, vec2(83.0, 100.0), name, s.icon == i, |p, r| {
+                    if choice(ui, vec2(83.0, 100.0), pick(name), s.icon == i, |p, r| {
                         let at = egui::Rect::from_center_size(egui::pos2(r.center().x, r.top() + 38.0), vec2(56.0, 56.0));
                         p.image(t.id(), at, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                     })
@@ -605,7 +606,7 @@ impl App {
         if self.look.1 != want.1 {
             ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(icon::window(want.1)))));
             if let Err(e) = icon::install(want.1) {
-                self.error = Some(format!("Não foi possível trocar o ícone: {e:#}"));
+                self.error = Some(trf!("Não foi possível trocar o ícone: {e:#}", "Could not change the icon: {e:#}"));
             }
         }
         self.look = want;
@@ -620,67 +621,67 @@ impl App {
             ui.label(RichText::new(t).size(16.0).strong());
             ui.add_space(4.0);
         };
-        section(ui, "Desempenho");
-        ui.add(egui::Slider::new(&mut s.fps, 10..=240).text("Quadros por segundo das cenas"))
-            .on_hover_text("Quanto menor, menos GPU e CPU. Vídeos usam sempre a taxa do próprio arquivo.");
+        section(ui, tr!("Desempenho", "Performance"));
+        ui.add(egui::Slider::new(&mut s.fps, 10..=240).text(tr!("Quadros por segundo das cenas", "Frames per second for scenes")))
+            .on_hover_text(tr!("Quanto menor, menos GPU e CPU. Vídeos usam sempre a taxa do próprio arquivo.", "Lower values use less GPU and CPU. Videos always play at their own frame rate."));
         let mut pct = (s.render_scale * 100.0).round() as u32;
-        if ui.add(egui::Slider::new(&mut pct, 25..=100).suffix("%").text("Resolução dos shaders")).changed() {
+        if ui.add(egui::Slider::new(&mut pct, 25..=100).suffix("%").text(tr!("Resolução dos shaders", "Shader resolution"))).changed() {
             s.render_scale = pct as f32 / 100.0;
         }
         ui.horizontal(|ui| {
-            ui.label("Suavização de bordas (MSAA)").on_hover_text("Só é usada nas cenas que têm bordas inclinadas ou malhas animadas.");
-            for (v, t) in [(0, "Desligada"), (2, "x2"), (4, "x4"), (8, "x8")] {
+            ui.label(tr!("Suavização de bordas (MSAA)", "Anti-aliasing (MSAA)")).on_hover_text(tr!("Só é usada nas cenas que têm bordas inclinadas ou malhas animadas.", "Only used in scenes with slanted edges or animated meshes."));
+            for (v, t) in [(0, tr!("Desligada", "Off")), (2, "x2"), (4, "x4"), (8, "x8")] {
                 ui.selectable_value(&mut s.msaa, v, t);
             }
         });
-        ui.checkbox(&mut s.pause_on_fullscreen, "Pausar quando houver um aplicativo em tela cheia");
-        ui.checkbox(&mut s.pause_on_battery, "Pausar quando estiver na bateria");
+        ui.checkbox(&mut s.pause_on_fullscreen, tr!("Pausar quando houver um aplicativo em tela cheia", "Pause while an app is fullscreen"));
+        ui.checkbox(&mut s.pause_on_battery, tr!("Pausar quando estiver na bateria", "Pause while on battery"));
 
-        section(ui, "Imagem");
+        section(ui, tr!("Imagem", "Image"));
         ui.horizontal(|ui| {
-            ui.label("Encaixe de vídeos e imagens");
-            ui.selectable_value(&mut s.fit, Fit::Cover, "Preencher");
-            ui.selectable_value(&mut s.fit, Fit::Contain, "Conter");
-            ui.selectable_value(&mut s.fit, Fit::Stretch, "Esticar");
+            ui.label(tr!("Encaixe de vídeos e imagens", "Video and image fit"));
+            ui.selectable_value(&mut s.fit, Fit::Cover, tr!("Preencher", "Fill"));
+            ui.selectable_value(&mut s.fit, Fit::Contain, tr!("Conter", "Fit"));
+            ui.selectable_value(&mut s.fit, Fit::Stretch, tr!("Esticar", "Stretch"));
         });
         if self.status.as_ref().is_some_and(|s| s.backend == "X11") {
             let mut desktop = s.x11_mode == X11Mode::Desktop;
-            let hint = "Tente esta opção se o wallpaper não aparecer no seu ambiente X11";
-            if ui.checkbox(&mut desktop, "Janela gerenciada do tipo desktop").on_hover_text(hint).changed() {
+            let hint = tr!("Tente esta opção se o wallpaper não aparecer no seu ambiente X11", "Try this if the wallpaper does not show up on your X11 desktop");
+            if ui.checkbox(&mut desktop, tr!("Janela gerenciada do tipo desktop", "Managed desktop-type window")).on_hover_text(hint).changed() {
                 s.x11_mode = if desktop { X11Mode::Desktop } else { X11Mode::Override };
             }
         } else {
             // No KDE essa camada é obrigatória
             if !crate::desktop::in_kde() {
                 let mut bottom = s.layer == Layer::Bottom;
-                let hint = "Tente esta opção se outro programa de wallpaper aparecer na frente";
-                if ui.checkbox(&mut bottom, "Desenhar uma camada acima do fundo").on_hover_text(hint).changed() {
+                let hint = tr!("Tente esta opção se outro programa de wallpaper aparecer na frente", "Try this if another wallpaper program shows up in front");
+                if ui.checkbox(&mut bottom, tr!("Desenhar uma camada acima do fundo", "Draw one layer above the background")).on_hover_text(hint).changed() {
                     s.layer = if bottom { Layer::Bottom } else { Layer::Background };
                 }
             }
             #[cfg(unix)]
-            ui.checkbox(&mut s.click_through, "Deixar o mouse passar para a área de trabalho").on_hover_text(
-                "Mantém o botão direito da área de trabalho funcionando (KDE). Desligue para o wallpaper também reagir aos cliques.",
+            ui.checkbox(&mut s.click_through, tr!("Deixar o mouse passar para a área de trabalho", "Let the mouse through to the desktop")).on_hover_text(
+                tr!("Mantém os ícones e o botão direito da área de trabalho funcionando (KDE). Desligue para o wallpaper também reagir aos cliques; no KDE, isso esconde os ícones.", "Keeps the desktop icons and right-click working (KDE). Turn it off to let the wallpaper react to clicks too; on KDE, this hides the icons."),
             );
         }
 
-        section(ui, "Som");
+        section(ui, tr!("Som", "Sound"));
         let mut on = !s.muted;
-        if ui.checkbox(&mut on, "Tocar o som dos vídeos").changed() {
+        if ui.checkbox(&mut on, tr!("Tocar o som dos vídeos", "Play sound from videos")).changed() {
             s.muted = !on;
         }
         ui.add_enabled(on, egui::Slider::new(&mut s.volume, 0..=100).suffix("%").text("Volume"));
-        ui.checkbox(&mut s.audio_reactive, "Reagir ao som do sistema (visualizadores)");
+        ui.checkbox(&mut s.audio_reactive, tr!("Reagir ao som do sistema (visualizadores)", "React to system sound (visualizers)"));
 
-        section(ui, "Bandeja");
-        ui.checkbox(&mut s.tray, "Mostrar o ícone na bandeja do sistema").on_hover_text("Clique direito para trocar o papel de parede, pausar ou silenciar sem abrir esta janela.");
+        section(ui, tr!("Bandeja", "Tray"));
+        ui.checkbox(&mut s.tray, tr!("Mostrar o ícone na bandeja do sistema", "Show the system tray icon")).on_hover_text(tr!("Clique direito para trocar o papel de parede, pausar ou silenciar sem abrir esta janela.", "Right-click it to change the wallpaper, pause or mute without opening this window."));
 
-        section(ui, "Pastas da biblioteca");
+        section(ui, tr!("Pastas da biblioteca", "Library folders"));
         ui.label(RichText::new(library::user_dir().display().to_string()).color(pal().muted));
         let mut remove = None;
         for (i, d) in s.library.iter().enumerate() {
             ui.horizontal(|ui| {
-                if ui.button("Remover").clicked() {
+                if ui.button(tr!("Remover", "Remove")).clicked() {
                     remove = Some(i);
                 }
                 ui.label(d.display().to_string());
@@ -699,18 +700,18 @@ impl App {
         section(ui, "Playlist");
         let before = self.cfg.playlist.clone();
         let p = &mut self.cfg.playlist;
-        ui.checkbox(&mut p.enabled, "Trocar de wallpaper automaticamente");
-        ui.add(egui::Slider::new(&mut p.interval_minutes, 1..=240).logarithmic(true).suffix(" min").text("Intervalo"));
-        ui.checkbox(&mut p.shuffle, "Ordem aleatória");
+        ui.checkbox(&mut p.enabled, tr!("Trocar de wallpaper automaticamente", "Change wallpaper automatically"));
+        ui.add(egui::Slider::new(&mut p.interval_minutes, 1..=240).logarithmic(true).suffix(" min").text(tr!("Intervalo", "Interval")));
+        ui.checkbox(&mut p.shuffle, tr!("Ordem aleatória", "Shuffle"));
         let n = p.items.len();
         ui.horizontal(|ui| {
-            if ui.add_enabled(n > 0, egui::Button::new("Próximo agora")).clicked() {
+            if ui.add_enabled(n > 0, egui::Button::new(tr!("Próximo agora", "Next now"))).clicked() {
                 self.worker.send(Request::Next);
             }
             let text = match n {
-                0 => "Inclua wallpapers pela Biblioteca".into(),
-                1 => "1 wallpaper na playlist".into(),
-                n => format!("{n} wallpapers na playlist"),
+                0 => tr!("Inclua wallpapers pela Biblioteca", "Add wallpapers from the Library").into(),
+                1 => tr!("1 wallpaper na playlist", "1 wallpaper in the playlist").into(),
+                n => trf!("{n} wallpapers na playlist", "{n} wallpapers in the playlist"),
             };
             ui.label(RichText::new(text).color(pal().muted));
         });
@@ -718,25 +719,39 @@ impl App {
             self.push_playlist();
         }
 
-        section(ui, "Inicialização");
+        section(ui, tr!("Idioma", "Language"));
+        let before = self.cfg.settings.language;
+        ui.horizontal(|ui| {
+            let l = &mut self.cfg.settings.language;
+            ui.selectable_value(l, Language::Auto, tr!("Do sistema", "System"));
+            ui.selectable_value(l, Language::Pt, "Português");
+            ui.selectable_value(l, Language::En, "English");
+        });
+        if self.cfg.settings.language != before {
+            crate::lang::set(self.cfg.settings.language);
+            self.items = library::scan(&self.cfg);
+            self.push_settings();
+        }
+
+        section(ui, tr!("Inicialização", "Startup"));
         let mut auto = crate::autostart_enabled();
-        if ui.checkbox(&mut auto, "Iniciar com a sessão").changed() {
+        if ui.checkbox(&mut auto, tr!("Iniciar com a sessão", "Start when I log in")).changed() {
             if let Err(e) = crate::set_autostart(auto) {
                 self.error = Some(format!("{e:#}"));
             }
         }
-        if ui.button("Encerrar o Vivaz").on_hover_text("Para o papel de parede e fecha esta janela").clicked() {
+        if ui.button(tr!("Encerrar o Vivaz", "Quit Vivaz")).on_hover_text(tr!("Para o papel de parede e fecha esta janela", "Stops the wallpaper and closes this window")).clicked() {
             let _ = crate::ipc::send(&Request::Quit);
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        if ui.button("Remover wallpaper").clicked() {
+        if ui.button(tr!("Remover wallpaper", "Remove wallpaper")).clicked() {
             self.cfg.wallpaper = None;
             self.cfg.outputs.clear();
             self.cfg.playlist.enabled = false;
             self.worker.send(Request::Clear { output: None });
         }
         if let Some(s) = &self.status {
-            section(ui, "Estado");
+            section(ui, tr!("Estado", "Status"));
             ui.label(RichText::new(format!("{} · {}", s.backend, s.renderer)).color(pal().muted));
             for o in &s.outputs {
                 let state = o.state();
@@ -791,7 +806,7 @@ impl eframe::App for App {
                         .auto_shrink(false)
                         .show(ui, |ui| {
                             ui.set_max_width(600.0);
-                            theme::window(ui, "Ajustes", 1, |ui| self.settings(ui));
+                            theme::window(ui, tr!("Ajustes", "Settings"), 1, |ui| self.settings(ui));
                         });
                 }
             }
@@ -819,14 +834,14 @@ fn add_file(file: &Path) -> Result<PathBuf> {
     let w = Wallpaper::load(file)?;
     let dir = library::user_dir();
     std::fs::create_dir_all(&dir)?;
-    let link = dir.join(file.file_name().context("arquivo sem nome")?);
+    let link = dir.join(file.file_name().context(tr!("arquivo sem nome", "file has no name"))?);
     if !link.exists() {
         #[cfg(unix)]
         let r = std::os::unix::fs::symlink(&w.path, &link);
         // Atalhos no Windows exigem privilégio: tenta outro nome para o mesmo arquivo e, por fim, copia
         #[cfg(windows)]
         let r = std::fs::hard_link(&w.path, &link).or_else(|_| std::fs::copy(&w.path, &link).map(|_| ()));
-        r.with_context(|| format!("criando {}", link.display()))?;
+        r.with_context(|| trf!("criando {}", "creating {}", link.display()))?;
     }
     Ok(w.path)
 }

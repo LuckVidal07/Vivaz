@@ -3,6 +3,7 @@
 //! Toda textura, inclusive as que renderizamos, guarda o topo da imagem na primeira linha.
 //! Por isso as projeções invertem o eixo vertical.
 
+use crate::lang::{tr, trf};
 use super::{
     assets::{num, Assets},
     particles::{Sprite, Style},
@@ -164,7 +165,7 @@ impl Loaded {
         let mut pages = vec![];
         for i in &t.images {
             if i.width > max || i.height > max {
-                bail!("textura maior que o limite da GPU");
+                bail!(tr!("textura maior que o limite da GPU", "texture larger than the GPU limit"));
             }
             let mut levels = vec![(i.width, i.height, &i.data[..])];
             levels.extend(i.mips.iter().map(|(w, h, d)| (*w, *h, &d[..])));
@@ -345,7 +346,7 @@ impl Textures {
             chosen: Cell::new(0),
         };
         if video {
-            let (egl, waker, _) = self.media.as_ref().context("vídeo indisponível")?;
+            let (egl, waker, _) = self.media.as_ref().context(tr!("vídeo indisponível", "video not available"))?;
             let clip = Rc::new(RefCell::new(Clip::open(egl, gl, waker, path)?));
             self.clips.push(clip.clone());
             t.clip = Some(clip);
@@ -449,7 +450,7 @@ impl Textures {
             None => a.get(&format!("materials/{name}.tex")).map(|d| tex::decode(&d, self.native)),
         };
         let t = match read {
-            Ok(d) => d.with_context(|| format!("textura {name}"))?,
+            Ok(d) => d.with_context(|| trf!("textura {name}", "texture {name}"))?,
             Err(e) => {
                 // Texturas utilitárias simples podem ser refeitas aqui
                 let rgba = match name {
@@ -475,12 +476,12 @@ impl Textures {
         let (mut t, video) = {
             let mut t = t;
             let v = t.video.take();
-            (Loaded::new(gl, t).with_context(|| format!("textura {name}"))?, v)
+            (Loaded::new(gl, t).with_context(|| trf!("textura {name}", "texture {name}"))?, v)
         };
         if let Some(data) = video.filter(|_| t.pages.is_empty()) {
-            let (egl, waker, key) = self.media.as_ref().context("vídeo indisponível")?;
+            let (egl, waker, key) = self.media.as_ref().context(tr!("vídeo indisponível", "video not available"))?;
             let clip = Clip::new(egl, gl, waker, key, &format!("{name}.mp4"), &data, t.content)
-                .with_context(|| format!("vídeo {name}"))?;
+                .with_context(|| trf!("vídeo {name}", "video {name}"))?;
             // A textura do alvo é compartilhada pelo identificador; o Clip continua dono dela
             let clip = Rc::new(RefCell::new(clip));
             self.clips.push(clip.clone());
@@ -1396,7 +1397,7 @@ fn reads_old(steps: &[Step], fbos: &[(String, f32)]) -> bool {
 
 impl Effect {
     pub fn load(gl: &Gl, a: &Assets, tex: &mut Textures, o: &Value, own: i64, files: &dyn Fn(&str) -> Option<std::path::PathBuf>, scripts: &mut dyn FnMut(&Dyn)) -> Result<Self> {
-        let file = o["file"].as_str().context("efeito sem arquivo")?;
+        let file = o["file"].as_str().context(tr!("efeito sem arquivo", "effect has no file"))?;
         let def = a.json(file)?;
         let id = o["id"].as_i64().unwrap_or(0);
         let visible = Dyn::new(format!("e{id}.visible"), &o["visible"], true.into());
@@ -1406,7 +1407,7 @@ impl Effect {
         let mut steps = vec![];
         // A contagem de passos da cena pula os comandos
         let mut n = 0;
-        for p in def["passes"].as_array().context("efeito sem passos")? {
+        for p in def["passes"].as_array().context(tr!("efeito sem passos", "effect has no passes"))? {
             let name = |k: &str| p[k].as_str().map(String::from);
             if p["command"].is_string() {
                 if p["command"] == "copy" {
@@ -1418,7 +1419,7 @@ impl Effect {
             }
             let over = &o["passes"][n];
             n += 1;
-            let mat = a.json(p["material"].as_str().context("passo sem material")?)?;
+            let mat = a.json(p["material"].as_str().context(tr!("passo sem material", "pass has no material"))?)?;
             let mat = &mat["passes"][0];
             let mut slots: BTreeMap<usize, Slot> = BTreeMap::new();
             for list in [&mat["textures"], &over["textures"]] {
@@ -1466,7 +1467,7 @@ impl Effect {
                     combos.insert(k.to_uppercase(), num(v, 0.0) as i64);
                 }
             }
-            let name_ = mat["shader"].as_str().context("material sem shader")?;
+            let name_ = mat["shader"].as_str().context(tr!("material sem shader", "material has no shader"))?;
             let bound: Vec<usize> = slots.keys().copied().collect();
             let shader = tex.shader(gl, a, name_, &combos, &bound)?;
             for (i, t) in &shader.textures {
@@ -1570,7 +1571,7 @@ impl Effect {
 
     pub fn run(&mut self, c: &Pass, layers: &mut Layers) -> Result<()> {
         let gl = &c.painter.gl;
-        let base = layers.current().map(|t| [t.width, t.height]).context("camada sem alvo")?;
+        let base = layers.current().map(|t| [t.width, t.height]).context(tr!("camada sem alvo", "layer has no target"))?;
         if self.size != base {
             self.targets.clear();
             for (i, (name, scale)) in self.fbos.iter().enumerate() {

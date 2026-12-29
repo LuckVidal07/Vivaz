@@ -7,6 +7,7 @@ mod linux;
 #[cfg(windows)]
 mod windows;
 
+use crate::lang::tr;
 use crate::{
     config::Config,
     ipc::{self, Request},
@@ -90,8 +91,8 @@ type Item = (String, PathBuf);
 
 /// Itens que dá para aplicar, relidos só quando as pastas mudam.
 fn items(cfg: &Config) -> Vec<Item> {
-    static CACHE: Mutex<Option<(u64, Vec<Item>)>> = Mutex::new(None);
-    let mark = library::fingerprint(cfg);
+    static CACHE: Mutex<Option<((u64, bool), Vec<Item>)>> = Mutex::new(None);
+    let mark = (library::fingerprint(cfg), crate::lang::english());
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, list)) = cache.as_ref().filter(|c| c.0 == mark) {
         return list.clone();
@@ -123,21 +124,21 @@ pub fn title(cfg: &Config) -> Option<String> {
 pub fn menu() -> Vec<Entry> {
     let cfg = Config::load().unwrap_or_default();
     let paused = ipc::send(&Request::Status).is_ok_and(|s| s.paused);
-    let current = title(&cfg).map_or_else(|| "Nenhum papel de parede".into(), |t| short(&t, 48));
+    let current = title(&cfg).map_or_else(|| tr!("Nenhum papel de parede", "No wallpaper").into(), |t| short(&t, 48));
     vec![
         Entry { label: current, ..Default::default() },
         Entry::default(),
-        Entry::new("Próximo", Cmd::Next),
-        Entry::new("Aleatório", Cmd::Random),
-        Entry { label: "Escolher".into(), children: choices(&items(&cfg), cfg.wallpaper.as_ref()), ..Default::default() },
+        Entry::new(tr!("Próximo", "Next"), Cmd::Next),
+        Entry::new(tr!("Aleatório", "Random"), Cmd::Random),
+        Entry { label: tr!("Escolher", "Choose").into(), children: choices(&items(&cfg), cfg.wallpaper.as_ref()), ..Default::default() },
         Entry::default(),
-        Entry::new("Pausar", Cmd::Pause(!paused)).check(paused),
-        Entry::new("Som", Cmd::Mute(!cfg.settings.muted)).check(!cfg.settings.muted),
+        Entry::new(tr!("Pausar", "Pause"), Cmd::Pause(!paused)).check(paused),
+        Entry::new(tr!("Som", "Sound"), Cmd::Mute(!cfg.settings.muted)).check(!cfg.settings.muted),
         Entry::default(),
-        Entry::new("Abrir o Vivaz", Cmd::Open),
-        Entry::new("Oficina da Steam", Cmd::Shop),
+        Entry::new(tr!("Abrir o Vivaz", "Open Vivaz"), Cmd::Open),
+        Entry::new(tr!("Oficina da Steam", "Steam Workshop"), Cmd::Shop),
         Entry::default(),
-        Entry::new("Encerrar", Cmd::Quit),
+        Entry::new(tr!("Encerrar", "Quit"), Cmd::Quit),
     ]
 }
 

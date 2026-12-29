@@ -1,5 +1,6 @@
 //! Shaders GLSL no estilo Shadertoy, com buffers, áudio e propriedades do usuário.
 
+use crate::lang::{tr, trf};
 use super::{Content, Frame, UPSCALE};
 use crate::{
     audio::{Audio, BINS},
@@ -82,13 +83,13 @@ impl Pass {
         keep_alpha: bool,
     ) -> Result<Self> {
         let path = w.resolve(file)?;
-        let src = std::fs::read_to_string(&path).with_context(|| format!("lendo {}", path.display()))?;
+        let src = std::fs::read_to_string(&path).with_context(|| trf!("lendo {}", "reading {}", path.display()))?;
         let full = wrap_source(&src, &w.manifest.properties, keep_alpha)
-            .with_context(|| format!("em {}", file.display()))?;
+            .with_context(|| trf!("em {}", "in {}", file.display()))?;
         let program =
-            Program::new(gl, FULLSCREEN_VERT, &full).with_context(|| format!("em {}", file.display()))?;
+            Program::new(gl, FULLSCREEN_VERT, &full).with_context(|| trf!("em {}", "in {}", file.display()))?;
         if channels.len() > 4 {
-            bail!("no máximo 4 canais por shader");
+            bail!(tr!("no máximo 4 canais por shader", "at most 4 channels per shader"));
         }
         let mut list = [Channel::None, Channel::None, Channel::None, Channel::None];
         for (slot, c) in list.iter_mut().zip(channels) {
@@ -97,9 +98,9 @@ impl Pass {
                 "audio" => Channel::Audio,
                 s => match s.strip_prefix("buffer:") {
                     Some(n) => {
-                        let n: usize = n.parse().with_context(|| format!("canal inválido: {s}"))?;
+                        let n: usize = n.parse().with_context(|| trf!("canal inválido: {s}", "invalid channel: {s}"))?;
                         if n >= buffers {
-                            bail!("canal \"{s}\": esse buffer não existe");
+                            bail!(trf!("canal \"{s}\": esse buffer não existe", "channel \"{s}\": that buffer does not exist"));
                         }
                         Channel::Buffer(n)
                     }
@@ -187,7 +188,7 @@ fn bind_texture(gl: &Gl, unit: u32, t: Option<&Texture>) {
 
 fn wrap_source(src: &str, props: &BTreeMap<String, PropDef>, keep_alpha: bool) -> Result<String> {
     if !src.contains("mainImage") {
-        bail!("o shader precisa definir `void mainImage(out vec4 fragColor, in vec2 fragCoord)`");
+        bail!(tr!("o shader precisa definir `void mainImage(out vec4 fragColor, in vec2 fragCoord)`", "the shader must define `void mainImage(out vec4 fragColor, in vec2 fragCoord)`"));
     }
     let mut s = String::from(HEADER);
     for (name, def) in props {
@@ -238,7 +239,7 @@ pub struct ShaderWallpaper {
 impl ShaderWallpaper {
     pub fn new(gl: &Gl, w: &Wallpaper, props: &Props) -> Result<Self> {
         let m = &w.manifest;
-        let file = m.file.as_deref().context("o manifesto não define \"file\"")?;
+        let file = m.file.as_deref().context(tr!("o manifesto não define \"file\"", "the manifest does not set \"file\""))?;
         let n = m.buffers.len();
         let buffer_passes = m
             .buffers

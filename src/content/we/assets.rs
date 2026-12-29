@@ -1,6 +1,7 @@
 //! Acesso aos arquivos de um wallpaper: `scene.pkg`, pasta do item, instalação do
 //! Wallpaper Engine (se houver) e substitutos próprios para o que faltar.
 
+use crate::lang::{tr, trf};
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::{
@@ -41,7 +42,7 @@ fn read_index(f: &File) -> Result<Index> {
     let mut pos = 0u64;
     let mut take = |n: usize| -> Result<Vec<u8>> {
         if n as u64 > len.saturating_sub(pos) || n > 1 << 16 {
-            bail!("pacote corrompido");
+            bail!(tr!("pacote corrompido", "corrupted package"));
         }
         let mut b = vec![0; n];
         read_at(f, &mut b, pos)?;
@@ -53,7 +54,7 @@ fn read_index(f: &File) -> Result<Index> {
     };
     let n = int(&mut take)? as usize;
     if !take(n)?.starts_with(b"PKGV") {
-        bail!("não é um pacote do Wallpaper Engine");
+        bail!(tr!("não é um pacote do Wallpaper Engine", "not a Wallpaper Engine package"));
     }
     let count = int(&mut take)?;
     let mut list = Vec::new();
@@ -65,7 +66,7 @@ fn read_index(f: &File) -> Result<Index> {
     list.into_iter()
         .map(|(name, off, size)| {
             if pos + off + size as u64 > len {
-                bail!("pacote truncado em {name}");
+                bail!(trf!("pacote truncado em {name}", "package truncated at {name}"));
             }
             Ok((name, (pos + off, size)))
         })
@@ -78,7 +79,7 @@ impl Assets {
         let pkg = match pkg {
             Some(p) => {
                 let f = File::open(&p)?;
-                let idx = read_index(&f).with_context(|| format!("lendo {}", p.display()))?;
+                let idx = read_index(&f).with_context(|| trf!("lendo {}", "reading {}", p.display()))?;
                 Some((f, idx))
             }
             None => None,
@@ -120,7 +121,7 @@ impl Assets {
     pub fn get(&self, name: &str) -> Result<Vec<u8>> {
         self.find(name).ok_or_else(|| {
             self.missing.lock().unwrap().insert(name.into());
-            anyhow::anyhow!("arquivo ausente: {name}")
+            anyhow::anyhow!(trf!("arquivo ausente: {name}", "missing file: {name}"))
         })
     }
 
@@ -129,7 +130,7 @@ impl Assets {
     }
 
     pub fn json(&self, name: &str) -> Result<Value> {
-        serde_json::from_str(&self.text(name)?).with_context(|| format!("JSON inválido em {name}"))
+        serde_json::from_str(&self.text(name)?).with_context(|| trf!("JSON inválido em {name}", "invalid JSON in {name}"))
     }
 }
 

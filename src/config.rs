@@ -1,5 +1,6 @@
 //! Configuração persistente em `~/.config/vivaz/config.toml`.
 
+use crate::lang::trf;
 use crate::manifest::PropValue;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -12,12 +13,12 @@ use std::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Fit {
-    /// Preenche a tela, cortando o excesso
+    // Preenche a tela, cortando o excesso
     #[default]
     Cover,
-    /// Mostra tudo, com bordas pretas
+    // Mostra tudo, com bordas pretas
     Contain,
-    /// Estica até preencher
+    // Estica até preencher
     Stretch,
 }
 
@@ -50,6 +51,17 @@ pub enum Theme {
     Claro,
     Noite,
     Neon,
+}
+
+/// Idioma da janela, do menu da bandeja e da linha de comando
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    // O do sistema: português, se for o dele; senão, inglês
+    #[default]
+    Auto,
+    Pt,
+    En,
 }
 
 /// Ícone do aplicativo no menu e na barra de tarefas
@@ -92,6 +104,7 @@ pub struct Settings {
     pub x11_mode: X11Mode,
     pub theme: Theme,
     pub icon: AppIcon,
+    pub language: Language,
     pub library: Vec<PathBuf>,
 }
 
@@ -114,14 +127,16 @@ impl Default for Settings {
             x11_mode: X11Mode::Override,
             theme: Theme::Vivaz,
             icon: AppIcon::Vivaz,
+            language: Language::Auto,
             library: Vec::new(),
         }
     }
 }
 
 impl Settings {
-    /// Camada realmente usada. No KDE, a área de trabalho do Plasma ocupa a camada de fundo e pode cobrir o
-    /// wallpaper, então ele fica sempre logo acima dela.
+    /// Camada pedida. No KDE, a área de trabalho do Plasma ocupa a de fundo e cobre o wallpaper: ele fica logo
+    /// acima dela até o Plasma ficar transparente (`backend/plasma.rs`).
+    #[cfg(unix)]
     pub fn effective_layer(&self) -> Layer {
         if crate::desktop::in_kde() { Layer::Bottom } else { self.layer }
     }
@@ -183,7 +198,9 @@ impl Config {
     }
 
     pub fn load() -> Result<Self> {
-        Self::load_from(&Self::path())
+        let cfg = Self::load_from(&Self::path())?;
+        crate::lang::set(cfg.settings.language);
+        Ok(cfg)
     }
 
     fn load_from(path: &Path) -> Result<Self> {
@@ -196,10 +213,10 @@ impl Config {
                 c.settings.sanitize();
                 return Ok(c);
             }
-            Err(e) => return Err(e).with_context(|| format!("lendo {}", path.display())),
+            Err(e) => return Err(e).with_context(|| trf!("lendo {}", "reading {}", path.display())),
         };
         let mut cfg: Self =
-            toml::from_str(&text).with_context(|| format!("configuração inválida em {}", path.display()))?;
+            toml::from_str(&text).with_context(|| trf!("configuração inválida em {}", "invalid configuration in {}", path.display()))?;
         if cfg.version < 2 {
             cfg.settings.msaa = crate::library::engine_msaa().unwrap_or(cfg.settings.msaa);
         }

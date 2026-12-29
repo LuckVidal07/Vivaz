@@ -22,7 +22,7 @@ pub fn to_png(cfg: &Config, path: &Path, out: &Path, size: [u32; 2], time: f64, 
     let w = Wallpaper::load(path)?;
     for k in extra.keys() {
         if !w.manifest.properties.contains_key(k) {
-            bail!("\"{}\" não tem a propriedade \"{k}\"", w.manifest.title);
+            bail!(crate::lang::trf!("\"{}\" não tem a propriedade \"{k}\"", "\"{}\" has no property \"{k}\"", w.manifest.title));
         }
     }
     // SAFETY: o modo headless não depende de display nativo.
@@ -50,7 +50,7 @@ pub fn to_png(cfg: &Config, path: &Path, out: &Path, size: [u32; 2], time: f64, 
             if p.has_frame() {
                 first.get_or_insert_with(Instant::now);
             } else if Instant::now() > deadline {
-                bail!("o vídeo não produziu nenhum quadro");
+                bail!(crate::lang::tr!("o vídeo não produziu nenhum quadro", "the video produced no frames"));
             }
             drop(p);
             std::thread::sleep(Duration::from_millis(5));

@@ -1,5 +1,6 @@
 //! Mostra a página com WebKitGTK, em Wayland (layer-shell) ou X11.
 
+use crate::lang::{tr, trf};
 use super::{encode, locate, mime, Place, Setup, PRELUDE};
 use anyhow::{bail, Context, Result};
 use libloading::Library;
@@ -22,11 +23,11 @@ macro_rules! lib_api {
                 // as bibliotecas ficam abertas enquanto os ponteiros existirem.
                 unsafe {
                     let web = Library::new("libwebkit2gtk-4.1.so.0").context(
-                        "WebKitGTK não encontrado: instale libwebkit2gtk-4.1-0 (Debian/Ubuntu), webkit2gtk4.1 (Fedora) ou webkit2gtk-4.1 (Arch)")?;
-                    let gtk = Library::new("libgtk-3.so.0").context("GTK 3 não encontrado")?;
+                        tr!("WebKitGTK não encontrado: instale libwebkit2gtk-4.1-0 (Debian/Ubuntu), webkit2gtk4.1 (Fedora) ou webkit2gtk-4.1 (Arch)", "WebKitGTK not found: install libwebkit2gtk-4.1-0 (Debian/Ubuntu), webkit2gtk4.1 (Fedora) or webkit2gtk-4.1 (Arch)"))?;
+                    let gtk = Library::new("libgtk-3.so.0").context(tr!("GTK 3 não encontrado", "GTK 3 not found"))?;
                     let layer = if x11 { None } else {
                         Some(Library::new("libgtk-layer-shell.so.0").context(
-                            "gtk-layer-shell não encontrado: instale libgtk-layer-shell0 (Debian/Ubuntu) ou gtk-layer-shell (Fedora/Arch)")?)
+                            tr!("gtk-layer-shell não encontrado: instale libgtk-layer-shell0 (Debian/Ubuntu) ou gtk-layer-shell (Fedora/Arch)", "gtk-layer-shell not found: install libgtk-layer-shell0 (Debian/Ubuntu) or gtk-layer-shell (Fedora/Arch)"))?)
                     };
                     $(
                         // Símbolos do GLib e GDK são alcançados pelas dependências do GTK
@@ -99,16 +100,16 @@ impl Lib {
         // Abrir e fechar o GTK no daemon não é seguro; só confirma que os arquivos existem.
         // SAFETY: RTLD_LAZY sem resolver símbolos; a biblioteca fica aberta.
         unsafe {
-            let mut names = vec![(c"libwebkit2gtk-4.1.so.0", "WebKitGTK 4.1 (pacote libwebkit2gtk-4.1-0 no Debian/Ubuntu, webkit2gtk4.1 no Fedora, webkit2gtk-4.1 no Arch)")];
+            let mut names = vec![(c"libwebkit2gtk-4.1.so.0", tr!("WebKitGTK 4.1 (pacote libwebkit2gtk-4.1-0 no Debian/Ubuntu, webkit2gtk4.1 no Fedora, webkit2gtk-4.1 no Arch)", "WebKitGTK 4.1 (package libwebkit2gtk-4.1-0 on Debian/Ubuntu, webkit2gtk4.1 on Fedora, webkit2gtk-4.1 on Arch)"))];
             if !x11 {
-                names.push((c"libgtk-layer-shell.so.0", "gtk-layer-shell (pacote libgtk-layer-shell0 no Debian/Ubuntu)"));
+                names.push((c"libgtk-layer-shell.so.0", tr!("gtk-layer-shell (pacote libgtk-layer-shell0 no Debian/Ubuntu)", "gtk-layer-shell (package libgtk-layer-shell0 on Debian/Ubuntu)")));
             }
             for (n, what) in names {
                 if installed(n) {
                     continue; // carregar o WebKit no daemon ocuparia memória até ele encerrar
                 }
                 if libc::dlopen(n.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL | libc::RTLD_NODELETE).is_null() {
-                    bail!("wallpapers web precisam de {what}");
+                    bail!(trf!("wallpapers web precisam de {what}", "web wallpapers need {what}"));
                 }
             }
         }
@@ -140,7 +141,7 @@ pub fn view(s: Setup) -> Result<()> {
     unsafe {
         (lib.gdk_set_allowed_backends)(if s.place.x11 { c"x11" } else { c"wayland" }.as_ptr());
         if (lib.gtk_init_check)(std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
-            bail!("o GTK não conseguiu abrir a sessão gráfica");
+            bail!(tr!("o GTK não conseguiu abrir a sessão gráfica", "GTK could not open the graphical session"));
         }
         let win = (lib.gtk_window_new)(0);
         (lib.gtk_window_set_decorated)(win, 0);
@@ -202,7 +203,7 @@ fn page_lib() -> &'static Lib {
 }
 
 unsafe fn layer_shell(lib: &Lib, win: Ptr, place: &Place) -> Result<()> {
-    let l = lib.layer.as_ref().context("gtk-layer-shell ausente")?;
+    let l = lib.layer.as_ref().context(tr!("gtk-layer-shell ausente", "gtk-layer-shell missing"))?;
     let init: libloading::Symbol<unsafe extern "C" fn(Ptr)> = l.get(b"gtk_layer_init_for_window\0")?;
     let int2: libloading::Symbol<unsafe extern "C" fn(Ptr, c_int)> = l.get(b"gtk_layer_set_layer\0")?;
     let zone: libloading::Symbol<unsafe extern "C" fn(Ptr, c_int)> = l.get(b"gtk_layer_set_exclusive_zone\0")?;

@@ -1,5 +1,6 @@
 //! Mostra a página com o WebView2, que acompanha o Windows 11.
 
+use crate::lang::tr;
 use super::{encode, locate, mime, Place, Setup, PRELUDE};
 use crate::backend::windows::{desktop_window, keep_above};
 use anyhow::{Context, Result};
@@ -12,7 +13,7 @@ use wry::{http::Response, WebContext, WebViewBuilder};
 pub fn check(_: &Place) -> Result<()> {
     wry::webview_version()
         .map(|_| ())
-        .context("wallpapers web precisam do Microsoft Edge WebView2 Runtime, que não está instalado")
+        .context(tr!("wallpapers web precisam do Microsoft Edge WebView2 Runtime, que não está instalado", "web wallpapers need the Microsoft Edge WebView2 Runtime, which is not installed"))
 }
 
 struct Parent(NonZeroIsize);
@@ -26,7 +27,7 @@ impl HasWindowHandle for Parent {
 
 pub fn view(s: Setup) -> Result<()> {
     let window = desktop_window(s.place.rect)?;
-    let parent = Parent(NonZeroIsize::new(window as isize).context("janela inválida")?);
+    let parent = Parent(NonZeroIsize::new(window as isize).context(tr!("janela inválida", "invalid window"))?);
     let root = dunce::canonicalize(&s.root)?;
     let mut context = WebContext::new(Some(crate::paths::cache().join("webview")));
     let [_, _, w, h] = s.place.rect;
@@ -55,7 +56,7 @@ pub fn view(s: Setup) -> Result<()> {
         })
         .with_url(format!("wallpaper://local/{}", encode(&s.file)))
         .build_as_child(&parent)
-        .context("abrindo o WebView2")?;
+        .context(tr!("abrindo o WebView2", "opening WebView2"))?;
 
     let (tx, rx) = channel::<String>();
     // SAFETY: só devolve o identificador desta thread.

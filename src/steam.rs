@@ -2,6 +2,7 @@
 //!
 //! O Vivaz só abre páginas: quem assina é o usuário, e quem baixa é a Steam.
 
+use crate::lang::tr;
 use anyhow::{Context, Result};
 use std::path::Path;
 
@@ -57,14 +58,14 @@ fn launch(url: &str) -> Result<()> {
     if r as isize > 32 {
         return Ok(());
     }
-    Err(std::io::Error::last_os_error()).context("abrindo a Oficina")
+    Err(std::io::Error::last_os_error()).context(tr!("abrindo a Oficina", "opening the Workshop"))
 }
 
 #[cfg(unix)]
 fn launch(url: &str) -> Result<()> {
     use std::process::{Command, Stdio};
     let run = |program: &str| Command::new(program).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-    let mut child = run("xdg-open").or_else(|_| run("steam")).context("abrindo a Oficina: instale o xdg-utils")?;
+    let mut child = run("xdg-open").or_else(|_| run("steam")).context(tr!("abrindo a Oficina: instale o xdg-utils", "opening the Workshop: install xdg-utils"))?;
     // Recolhe o processo quando ele terminar
     std::thread::spawn(move || child.wait());
     Ok(())

@@ -11,6 +11,7 @@ files = {
     "usr/bin/vivaz": (Path(sys.argv[1]).read_bytes(), 0o755),
     "usr/share/applications/vivaz.desktop": ((root / "vivaz.desktop").read_bytes(), 0o644),
     "usr/share/doc/vivaz/README.md": ((root / "README.md").read_bytes(), 0o644),
+    "usr/share/doc/vivaz/README.pt-BR.md": ((root / "README.pt-BR.md").read_bytes(), 0o644),
     "usr/share/licenses/vivaz/LICENSE": ((root / "LICENSE").read_bytes(), 0o644),
 }
 for size in (16, 24, 32, 48, 64, 128, 256):

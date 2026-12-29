@@ -13,6 +13,7 @@ mod shader;
 mod tex;
 mod value;
 
+use crate::lang::tr;
 use super::{Content, Frame};
 use crate::{
     config::Props,
@@ -258,7 +259,7 @@ impl WeScene {
         };
         s.textures.prefetch(&s.assets);
         let mut code = vec![];
-        for o in scene["objects"].as_array().context("a cena não tem objetos")? {
+        for o in scene["objects"].as_array().context(tr!("a cena não tem objetos", "the scene has no objects"))? {
             match s.object(gl, o, &mut code) {
                 Ok(obj) => s.objects.push(obj),
                 Err(e) => log::warn!("objeto \"{}\" ignorado: {e:#}", o["name"].as_str().unwrap_or("?")),
@@ -424,7 +425,7 @@ impl WeScene {
                 } else if model["passthrough"] == true {
                     img.source = Source::Backdrop;
                 } else {
-                    let mat = self.assets.json(model["material"].as_str().context("modelo sem material")?)?;
+                    let mat = self.assets.json(model["material"].as_str().context(tr!("modelo sem material", "model has no material"))?)?;
                     let user = [&o["instance"]["usertextures"][0], &mat["passes"][0]["usertextures"][0]];
                     let user = user.into_iter().find_map(render::user_texture);
                     let user = user.and_then(|(name, system)| {
@@ -491,7 +492,7 @@ impl WeScene {
 
     fn particle(&mut self, gl: &Gl, file: &str, over: &Value, offset: Mat4, depth: u32, max: Option<f32>, out: &mut Vec<ParticleObj>) -> Result<()> {
         let def = self.assets.json(file)?;
-        let mat = self.assets.json(def["material"].as_str().context("partículas sem material")?)?;
+        let mat = self.assets.json(def["material"].as_str().context(tr!("partículas sem material", "particles have no material"))?)?;
         let material = Material::sprite(gl, &self.assets, &mut self.textures, &mat["passes"][0]);
         let mut system = particles::System::new(&def);
         for i in 1..8 {
@@ -928,7 +929,7 @@ impl WeScene {
                     Source::Shape => {}
                     Source::Solid => self.batch.image(p, &quad, &flat, self.textures.white(), tex::Format::Rgba, color, 0, None),
                     _ => {
-                        let t = img.tex.as_ref().context("camada sem textura")?;
+                        let t = img.tex.as_ref().context(tr!("camada sem textura", "layer has no texture"))?;
                         self.batch.image(p, &quad, &flat, t.at(tt), t.format(), color, 0, None);
                     }
                     }
@@ -987,7 +988,7 @@ impl WeScene {
                 (Some(t), _) => (t.id, tex::Format::Rgba, [1.0, 1.0, 1.0, alpha]),
                 (None, Source::Solid) => (self.textures.white(), tex::Format::Rgba, [color[0], color[1], color[2], alpha]),
                 (None, _) => {
-                    let t = img.tex.as_ref().context("camada sem textura")?;
+                    let t = img.tex.as_ref().context(tr!("camada sem textura", "layer has no texture"))?;
                     (t.at(tt), t.format(), [color[0], color[1], color[2], alpha])
                 }
             };

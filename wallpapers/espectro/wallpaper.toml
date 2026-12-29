@@ -27,3 +27,13 @@ label = "Número de barras"
 default = 72.0
 min = 24.0
 max = 160.0
+
+[translations.en]
+title = "Spectrum"
+description = "A circular visualizer that reacts to the music playing on your computer."
+
+[translations.en.labels]
+cor_a = "Bass color"
+cor_b = "Treble color"
+sensibilidade = "Sensitivity"
+barras = "Number of bars"

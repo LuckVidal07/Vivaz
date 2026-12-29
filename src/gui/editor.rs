@@ -1,5 +1,6 @@
 //! Editor visual de cenas. Tudo é gravado em `wallpaper.toml` a cada alteração.
 
+use crate::lang::{Pair, pick, tr, trf};
 use super::{preview::Preview, theme::pal};
 use crate::{
     content::effects::{self, EffectDef},
@@ -90,30 +91,37 @@ fn presets() -> Vec<(&'static str, Table)> {
         (name, t)
     };
     vec![
-        base("Neve", 250, "#ffffff", &[("area", area([-0.1, -0.1, 1.1, 0.9])), ("velocity", pair(0.02, 0.09)), ("spread", f(0.02)), ("turbulence", f(0.03)), ("size", pair(0.005, 0.016)), ("life", pair(6.0, 12.0)), ("opacity", f(0.85))]),
-        base("Chuva", 400, "#a9c4e6", &[("area", area([-0.1, -0.3, 1.1, 0.8])), ("velocity", pair(-0.12, 2.2)), ("spread", f(0.1)), ("size", pair(0.002, 0.004)), ("life", pair(0.3, 0.7)), ("stretch", f(16.0)), ("opacity", f(0.45))]),
-        base("Vagalumes", 80, "#ffe27a", &[("area", area([0.0, 0.4, 1.0, 1.0])), ("spread", f(0.02)), ("turbulence", f(0.035)), ("twinkle", f(0.85)), ("size", pair(0.01, 0.026)), ("life", pair(5.0, 12.0)), ("blend", "add".into())]),
-        base("Brasas", 120, "#ff8a3c", &[("area", area([0.0, 0.9, 1.0, 1.1])), ("velocity", pair(0.02, -0.16)), ("spread", f(0.05)), ("turbulence", f(0.06)), ("twinkle", f(0.5)), ("size", pair(0.004, 0.012)), ("life", pair(3.0, 7.0)), ("blend", "add".into())]),
-        base("Poeira", 90, "#fff4dc", &[("spread", f(0.012)), ("turbulence", f(0.012)), ("twinkle", f(0.6)), ("size", pair(0.003, 0.009)), ("life", pair(6.0, 14.0)), ("opacity", f(0.5)), ("blend", "add".into())]),
-        base("Névoa", 24, "#c3d0dc", &[("area", area([-0.2, 0.6, 1.2, 1.0])), ("velocity", pair(0.02, 0.0)), ("spread", f(0.01)), ("size", pair(0.4, 0.8)), ("life", pair(14.0, 26.0)), ("opacity", f(0.1))]),
-        base("Estrelas", 200, "#dfe9ff", &[("area", area([0.0, 0.0, 1.0, 0.6])), ("twinkle", f(1.0)), ("size", pair(0.002, 0.007)), ("life", pair(8.0, 20.0)), ("blend", "add".into())]),
+        base(tr!("Neve", "Snow"), 250, "#ffffff", &[("area", area([-0.1, -0.1, 1.1, 0.9])), ("velocity", pair(0.02, 0.09)), ("spread", f(0.02)), ("turbulence", f(0.03)), ("size", pair(0.005, 0.016)), ("life", pair(6.0, 12.0)), ("opacity", f(0.85))]),
+        base(tr!("Chuva", "Rain"), 400, "#a9c4e6", &[("area", area([-0.1, -0.3, 1.1, 0.8])), ("velocity", pair(-0.12, 2.2)), ("spread", f(0.1)), ("size", pair(0.002, 0.004)), ("life", pair(0.3, 0.7)), ("stretch", f(16.0)), ("opacity", f(0.45))]),
+        base(tr!("Vagalumes", "Fireflies"), 80, "#ffe27a", &[("area", area([0.0, 0.4, 1.0, 1.0])), ("spread", f(0.02)), ("turbulence", f(0.035)), ("twinkle", f(0.85)), ("size", pair(0.01, 0.026)), ("life", pair(5.0, 12.0)), ("blend", "add".into())]),
+        base(tr!("Brasas", "Embers"), 120, "#ff8a3c", &[("area", area([0.0, 0.9, 1.0, 1.1])), ("velocity", pair(0.02, -0.16)), ("spread", f(0.05)), ("turbulence", f(0.06)), ("twinkle", f(0.5)), ("size", pair(0.004, 0.012)), ("life", pair(3.0, 7.0)), ("blend", "add".into())]),
+        base(tr!("Poeira", "Dust"), 90, "#fff4dc", &[("spread", f(0.012)), ("turbulence", f(0.012)), ("twinkle", f(0.6)), ("size", pair(0.003, 0.009)), ("life", pair(6.0, 14.0)), ("opacity", f(0.5)), ("blend", "add".into())]),
+        base(tr!("Névoa", "Mist"), 24, "#c3d0dc", &[("area", area([-0.2, 0.6, 1.2, 1.0])), ("velocity", pair(0.02, 0.0)), ("spread", f(0.01)), ("size", pair(0.4, 0.8)), ("life", pair(14.0, 26.0)), ("opacity", f(0.1))]),
+        base(tr!("Estrelas", "Stars"), 200, "#dfe9ff", &[("area", area([0.0, 0.0, 1.0, 0.6])), ("twinkle", f(1.0)), ("size", pair(0.002, 0.007)), ("life", pair(8.0, 20.0)), ("blend", "add".into())]),
     ]
 }
 
+const KINDS: [(&str, Pair); 5] = [
+    ("image", ["Imagem", "Image"]),
+    ("particles", ["Partículas", "Particles"]),
+    ("clock", ["Texto", "Text"]),
+    ("shader", ["Shader", "Shader"]),
+    ("adjust", ["Ajuste", "Adjustment"]),
+];
+
+fn kind(t: &Table) -> &'static str {
+    let t = t.get("type").and_then(Value::as_str);
+    KINDS.iter().find(|k| Some(k.0) == t).map_or("", |k| k.0)
+}
+
 fn kind_label(t: &Table) -> &'static str {
-    match t.get("type").and_then(Value::as_str) {
-        Some("image") => "Imagem",
-        Some("particles") => "Partículas",
-        Some("clock") => "Texto",
-        Some("shader") => "Shader",
-        Some("adjust") => "Ajuste",
-        _ => "Camada",
-    }
+    let t = kind(t);
+    KINDS.iter().find(|k| k.0 == t).map_or(tr!("Camada", "Layer"), |k| pick(k.1))
 }
 
 fn layer_name(t: &Table) -> String {
     let file = || Some(Path::new(t.get("file")?.as_str()?).file_stem()?.to_string_lossy().into_owned());
-    let text = || (kind_label(t) == "Texto").then(|| t.get("format")?.as_str().map(String::from)).flatten();
+    let text = || (kind(t) == "clock").then(|| t.get("format")?.as_str().map(String::from)).flatten();
     t.get("name").and_then(Value::as_str).map(String::from).or_else(file).or_else(text).unwrap_or_else(|| kind_label(t).into())
 }
 
@@ -140,8 +148,8 @@ fn link_menu(ui: &mut egui::Ui, t: &mut Table, key: &str, defs: &Defs, fits: fn(
     if names.is_empty() {
         return;
     }
-    ui.menu_button(RichText::new("ligar").size(12.0).color(pal().muted), |ui| {
-        ui.label(RichText::new("Controlar pela propriedade").color(pal().muted));
+    ui.menu_button(RichText::new(tr!("ligar", "link")).size(12.0).color(pal().muted), |ui| {
+        ui.label(RichText::new(tr!("Controlar pela propriedade", "Control with property")).color(pal().muted));
         for n in names {
             if ui.button(n).clicked() {
                 t.insert(key.into(), format!("${n}").into());
@@ -157,7 +165,7 @@ fn bound_row(ui: &mut egui::Ui, t: &mut Table, key: &str, label: &str, default: 
     ui.horizontal(|ui| {
         ui.label(label);
         ui.label(RichText::new(format!("= {name}")).color(pal().accent));
-        if ui.small_button("soltar").clicked() {
+        if ui.small_button(tr!("soltar", "unlink")).clicked() {
             t.insert(key.into(), default);
         }
     });
@@ -257,11 +265,11 @@ impl Project {
     fn open(root: &Path) -> Result<Self> {
         let mut w = Wallpaper::load(root)?;
         if w.manifest.kind != Kind::Scene {
-            bail!("só cenas do Vivaz podem ser abertas no editor");
+            bail!(tr!("só cenas do Vivaz podem ser abertas no editor", "only Vivaz scenes can be opened in the editor"));
         }
         // Garante a lista de efeitos já ao abrir, para o inspetor não alterar o documento sozinho
         for l in w.manifest.layers.iter_mut().filter_map(Value::as_table_mut) {
-            if matches!(kind_label(l), "Imagem" | "Ajuste") {
+            if matches!(kind(l), "image" | "adjust") {
                 l.entry("effects").or_insert_with(|| Value::Array(vec![]));
             }
         }
@@ -287,7 +295,7 @@ impl Project {
             return Self::open(root);
         }
         std::fs::create_dir_all(&dir)?;
-        let name = root.file_name().context("pasta sem nome")?.to_string_lossy().into_owned();
+        let name = root.file_name().context(tr!("pasta sem nome", "folder has no name"))?.to_string_lossy().into_owned();
         let to = free_path(&dir, &name);
         copy_dir(root, &to)?;
         Self::open(&to)
@@ -309,12 +317,12 @@ impl Project {
     }
 
     fn import(&self, file: &Path) -> Result<String> {
-        let name = file.file_name().context("arquivo sem nome")?.to_string_lossy().into_owned();
+        let name = file.file_name().context(tr!("arquivo sem nome", "file has no name"))?.to_string_lossy().into_owned();
         if file.starts_with(&self.root) {
             return Ok(file.strip_prefix(&self.root)?.to_string_lossy().into_owned());
         }
         let to = free_path(&self.root, &name);
-        std::fs::copy(file, &to).with_context(|| format!("copiando {}", file.display()))?;
+        std::fs::copy(file, &to).with_context(|| trf!("copiando {}", "copying {}", file.display()))?;
         Ok(to.file_name().unwrap().to_string_lossy().into_owned())
     }
 
@@ -335,8 +343,8 @@ impl Project {
     fn layer_rect(&mut self, i: usize, canvas: Rect) -> Option<Rect> {
         let t = self.doc.layers.get(i)?.as_table()?.clone();
         let at = |p: [f64; 2]| canvas.min + vec2(p[0] as f32 * canvas.width(), p[1] as f32 * canvas.height());
-        match kind_label(&t) {
-            "Imagem" => {
+        match kind(&t) {
+            "image" => {
                 let [w, h] = self.image_size(t.get("file")?.as_str()?);
                 if t.contains_key("height") {
                     let k = number(&t, "height", 0.5) as f32 * canvas.height();
@@ -348,11 +356,11 @@ impl Project {
                 let s = (area.width() / w).max(area.height() / h);
                 Some(Rect::from_center_size(canvas.center(), vec2(w * s, h * s)))
             }
-            "Partículas" => {
+            "particles" => {
                 let a = list(&t, "area", [0.0, 0.0, 1.0, 1.0]);
                 Some(Rect::from_min_max(at([a[0], a[1]]), at([a[2], a[3]])))
             }
-            "Texto" => {
+            "clock" => {
                 let h = number(&t, "height", 0.1) as f32 * canvas.height();
                 let chars = t.get("format").and_then(Value::as_str).unwrap_or("%H:%M").len() as f32;
                 Some(Rect::from_center_size(at(list(&t, "position", [0.5; 2])), vec2((h * 0.5 * chars).max(h), h)))
@@ -413,10 +421,10 @@ impl Editor {
         let (tx, ctx) = (self.picked.0.clone(), ctx.clone());
         std::thread::spawn(move || {
             let images = ["png", "jpg", "jpeg", "webp", "bmp"];
-            let mut d = rfd::FileDialog::new().set_title("Escolher arquivo");
+            let mut d = rfd::FileDialog::new().set_title(tr!("Escolher arquivo", "Choose file"));
             d = match what {
-                Pick::NewLayer => d.add_filter("Imagens e shaders", &["png", "jpg", "jpeg", "webp", "bmp", "glsl", "frag"]),
-                Pick::Replace(..) => d.add_filter("Imagens", &images),
+                Pick::NewLayer => d.add_filter(tr!("Imagens e shaders", "Images and shaders"), &["png", "jpg", "jpeg", "webp", "bmp", "glsl", "frag"]),
+                Pick::Replace(..) => d.add_filter(tr!("Imagens", "Images"), &images),
             };
             if let Some(p) = d.pick_file() {
                 let _ = tx.send((what, p));
@@ -436,7 +444,7 @@ impl Editor {
                 match what {
                     Pick::NewLayer if shader => p.add(table(&[("type", "shader".into()), ("file", name.into())])),
                     Pick::NewLayer => {
-                        image::image_dimensions(p.root.join(&name)).context("a imagem não pôde ser lida")?;
+                        image::image_dimensions(p.root.join(&name)).context(tr!("a imagem não pôde ser lida", "the image could not be read"))?;
                         let mut t = table(&[("type", "image".into()), ("file", name.into())]);
                         // A primeira imagem vira o fundo; as outras entram como objetos
                         if p.doc.layers.iter().any(|l| l.get("type").and_then(Value::as_str) == Some("image")) {
@@ -511,7 +519,7 @@ impl Editor {
         let file = p.root.join("wallpaper.toml");
         let tmp = p.root.join(".wallpaper.toml.tmp");
         if let Err(e) = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &file)) {
-            self.error = Some(format!("não foi possível gravar {}: {e}", file.display()));
+            self.error = Some(trf!("não foi possível gravar {}: {e}", "could not save {}: {e}", file.display()));
             return None;
         }
         p.undo.push(std::mem::replace(&mut p.saved, text));
@@ -540,24 +548,28 @@ impl Editor {
         egui::CentralPanel::default().frame(Frame::new().fill(pal().bg).inner_margin(40)).show(ctx, |ui| {
             super::theme::backdrop(ui.painter(), ui.max_rect().expand(40.0), pal(), 64.0);
             ui.set_max_width(520.0);
-            super::theme::window(ui, "Criar", 2, |ui| {
-            ui.label(RichText::new("Criar um wallpaper").size(24.0).strong());
+            super::theme::window(ui, tr!("Criar", "Create"), 2, |ui| {
+            ui.label(RichText::new(tr!("Criar um wallpaper", "Create a wallpaper")).size(24.0).strong());
             ui.add_space(6.0);
             ui.label(
                 RichText::new(
+                    tr!(
                     "Junte imagens, partículas, textos e shaders em camadas, aplique efeitos e escolha o que \
                      poderá ser ajustado depois. Tudo é salvo automaticamente.",
+                    "Combine images, particles, text and shaders in layers, apply effects and choose what can be \
+                     adjusted later. Everything is saved automatically."
+                ),
                 )
                 .color(pal().muted),
             );
             ui.add_space(16.0);
-            ui.label("Nome");
-            let edit = ui.add(egui::TextEdit::singleline(&mut self.title).hint_text("Meu wallpaper").desired_width(320.0));
+            ui.label(tr!("Nome", "Name"));
+            let edit = ui.add(egui::TextEdit::singleline(&mut self.title).hint_text(tr!("Meu wallpaper", "My wallpaper")).desired_width(320.0));
             ui.add_space(8.0);
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let button = egui::Button::new(RichText::new("Criar").strong().color(pal().on_accent)).fill(pal().accent);
+            let button = egui::Button::new(RichText::new(tr!("Criar", "Create")).strong().color(pal().on_accent)).fill(pal().accent);
             if ui.add_sized([140.0, 34.0], button).clicked() || enter {
-                let title = if self.title.trim().is_empty() { "Meu wallpaper" } else { &self.title };
+                let title = if self.title.trim().is_empty() { tr!("Meu wallpaper", "My wallpaper") } else { &self.title };
                 match Project::create(title) {
                     Ok(p) => {
                         self.title.clear();
@@ -567,7 +579,7 @@ impl Editor {
                 }
             }
             ui.add_space(20.0);
-            ui.label(RichText::new("Para continuar um trabalho, selecione a cena na Biblioteca e use Editar.").color(pal().muted));
+            ui.label(RichText::new(tr!("Para continuar um trabalho, selecione a cena na Biblioteca e use Editar.", "To pick up where you left off, select the scene in the Library and use Edit.")).color(pal().muted));
             if let Some(e) = &self.error {
                 ui.add_space(12.0);
                 ui.label(RichText::new(e).color(pal().danger));
@@ -590,21 +602,21 @@ impl Editor {
         egui::TopBottomPanel::top("ferramentas").frame(frame).show(ctx, |ui| {
             let p = self.project.as_mut().unwrap();
             ui.horizontal(|ui| {
-                close = ui.button("Fechar").clicked();
+                close = ui.button(tr!("Fechar", "Close")).clicked();
                 ui.add(egui::TextEdit::singleline(&mut p.doc.title).desired_width(200.0));
-                undo |= ui.add_enabled(!p.undo.is_empty(), egui::Button::new("Desfazer")).clicked();
-                redo |= ui.add_enabled(!p.redo.is_empty(), egui::Button::new("Refazer")).clicked();
+                undo |= ui.add_enabled(!p.undo.is_empty(), egui::Button::new(tr!("Desfazer", "Undo"))).clicked();
+                redo |= ui.add_enabled(!p.redo.is_empty(), egui::Button::new(tr!("Refazer", "Redo"))).clicked();
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let b = egui::Button::new(RichText::new("Aplicar ao desktop").strong().color(pal().on_accent)).fill(pal().accent);
+                    let b = egui::Button::new(RichText::new(tr!("Aplicar ao desktop", "Apply to desktop")).strong().color(pal().on_accent)).fill(pal().accent);
                     if ui.add(b).clicked() {
                         action = Some(Action::Apply(p.root.clone()));
                     }
-                    ui.label(RichText::new("Salvo automaticamente").size(12.0).color(pal().muted));
+                    ui.label(RichText::new(tr!("Salvo automaticamente", "Saved automatically")).size(12.0).color(pal().muted));
                 });
             });
             if let Some(e) = self.error.clone().or_else(|| self.preview.error()) {
                 ui.horizontal_top(|ui| {
-                    if self.error.is_some() && ui.small_button("Fechar aviso").clicked() {
+                    if self.error.is_some() && ui.small_button(tr!("Fechar aviso", "Dismiss")).clicked() {
                         self.error = None;
                     }
                     ui.add(egui::Label::new(RichText::new(e).color(pal().danger)).wrap());
@@ -632,23 +644,23 @@ impl Editor {
             .show(ctx, |ui| {
                 let p = self.project.as_mut().unwrap();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Camadas").size(16.0).strong());
+                    ui.label(RichText::new(tr!("Camadas", "Layers")).size(16.0).strong());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.menu_button("Adicionar", |ui| {
-                            if ui.button("Imagem ou shader…").clicked() {
+                        ui.menu_button(tr!("Adicionar", "Add"), |ui| {
+                            if ui.button(tr!("Imagem ou shader…", "Image or shader…")).clicked() {
                                 pick = Some(Pick::NewLayer);
                                 ui.close_menu();
                             }
-                            if ui.button("Texto ou relógio").clicked() {
+                            if ui.button(tr!("Texto ou relógio", "Text or clock")).clicked() {
                                 p.add(table(&[("type", "clock".into()), ("format", "%H:%M".into()), ("height", f(0.15)), ("position", pair(0.5, 0.3))]));
                                 ui.close_menu();
                             }
-                            if ui.button("Camada de ajuste").on_hover_text("Aplica efeitos a tudo o que está abaixo dela").clicked() {
+                            if ui.button(tr!("Camada de ajuste", "Adjustment layer")).on_hover_text(tr!("Aplica efeitos a tudo o que está abaixo dela", "Applies effects to everything below it")).clicked() {
                                 p.add(table(&[("type", "adjust".into()), ("effects", Value::Array(vec![]))]));
                                 ui.close_menu();
                             }
                             ui.separator();
-                            ui.label(RichText::new("Partículas").color(pal().muted));
+                            ui.label(RichText::new(tr!("Partículas", "Particles")).color(pal().muted));
                             for (name, t) in presets() {
                                 if ui.button(name).clicked() {
                                     p.add(t);
@@ -659,7 +671,7 @@ impl Editor {
                     });
                 });
                 ui.add_space(6.0);
-                if ui.selectable_label(p.selected.is_none(), "Projeto e propriedades").clicked() {
+                if ui.selectable_label(p.selected.is_none(), tr!("Projeto e propriedades", "Project and properties")).clicked() {
                     p.selected = None;
                     p.brush = None;
                 }
@@ -675,11 +687,11 @@ impl Editor {
                             ui.spacing_mut().interact_size.y = 26.0;
                             match bound(t, "visible") {
                                 Some(_) => {
-                                    ui.add_enabled(false, egui::Checkbox::without_text(&mut true)).on_disabled_hover_text("Controlada por uma propriedade");
+                                    ui.add_enabled(false, egui::Checkbox::without_text(&mut true)).on_disabled_hover_text(tr!("Controlada por uma propriedade", "Controlled by a property"));
                                 }
                                 None => {
                                     let mut v = t.get("visible").and_then(Value::as_bool).unwrap_or(true);
-                                    if ui.checkbox(&mut v, "").on_hover_text("Visível").changed() {
+                                    if ui.checkbox(&mut v, "").on_hover_text(tr!("Visível", "Visible")).changed() {
                                         t.insert("visible".into(), v.into());
                                     }
                                 }
@@ -692,7 +704,7 @@ impl Editor {
                         });
                     }
                     if n == 0 {
-                        ui.label(RichText::new("Nenhuma camada. Use Adicionar ou arraste arquivos para a janela.").color(pal().muted));
+                        ui.label(RichText::new(tr!("Nenhuma camada. Use Adicionar ou arraste arquivos para a janela.", "No layers. Use Add or drag files into the window.")).color(pal().muted));
                     }
                 });
                 ui.separator();
@@ -705,10 +717,10 @@ impl Editor {
                     };
                     ui.spacing_mut().button_padding = vec2(6.0, 4.0);
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    b(ui, sel.is_some_and(|i| i + 1 < n), "Subir", 'u');
-                    b(ui, sel.is_some_and(|i| i > 0), "Descer", 'd');
-                    b(ui, sel.is_some(), "Duplicar", 'c');
-                    b(ui, sel.is_some(), "Excluir", 'x');
+                    b(ui, sel.is_some_and(|i| i + 1 < n), tr!("Subir", "Up"), 'u');
+                    b(ui, sel.is_some_and(|i| i > 0), tr!("Descer", "Down"), 'd');
+                    b(ui, sel.is_some(), tr!("Duplicar", "Duplicate"), 'c');
+                    b(ui, sel.is_some(), tr!("Excluir", "Delete"), 'x');
                 });
                 if let Some((i, c)) = op {
                     p.brush = None;
@@ -780,10 +792,10 @@ impl Editor {
             let b = p.brush.as_mut().unwrap();
             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(Rect::from_min_size(avail.min, vec2(avail.width(), 32.0))), |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Máscara");
-                    ui.selectable_value(&mut b.erase, false, "Pintar");
-                    ui.selectable_value(&mut b.erase, true, "Apagar");
-                    ui.add(egui::Slider::new(&mut b.radius, 0.005..=0.3).show_value(false).text("Pincel"));
+                    ui.label(tr!("Máscara", "Mask"));
+                    ui.selectable_value(&mut b.erase, false, tr!("Pintar", "Paint"));
+                    ui.selectable_value(&mut b.erase, true, tr!("Apagar", "Erase"));
+                    ui.add(egui::Slider::new(&mut b.radius, 0.005..=0.3).show_value(false).text(tr!("Pincel", "Brush")));
                     let mut fill = |ui: &mut egui::Ui, t: &str, v: u8| {
                         if ui.button(t).clicked() {
                             b.image.pixels_mut().for_each(|p| p.0[0] = v);
@@ -791,9 +803,9 @@ impl Editor {
                             b.changed = true;
                         }
                     };
-                    fill(ui, "Preencher", 255);
-                    fill(ui, "Limpar", 0);
-                    done = ui.button("Concluir").clicked();
+                    fill(ui, tr!("Preencher", "Fill"), 255);
+                    fill(ui, tr!("Limpar", "Clear"), 0);
+                    done = ui.button(tr!("Concluir", "Done")).clicked();
                 });
             });
             if done {
@@ -807,13 +819,13 @@ impl Editor {
             let d = resp.drag_delta();
             let (dx, dy) = ((d.x / rect.width()) as f64, (d.y / rect.height()) as f64);
             let Some(t) = p.doc.layers[i].as_table_mut() else { return };
-            match kind_label(t) {
-                "Partículas" => {
+            match kind(t) {
+                "particles" => {
                     let a = list(t, "area", [0.0, 0.0, 1.0, 1.0]);
                     t.insert("area".into(), self::area([a[0] + dx, a[1] + dy, a[2] + dx, a[3] + dy]));
                 }
-                "Texto" => move_by(t, dx, dy),
-                "Imagem" if t.contains_key("height") => move_by(t, dx, dy),
+                "clock" => move_by(t, dx, dy),
+                "image" if t.contains_key("height") => move_by(t, dx, dy),
                 _ => {}
             }
         }
@@ -876,36 +888,36 @@ impl Editor {
         };
         let defs = p.doc.properties.clone();
         let Some(t) = p.doc.layers.get_mut(i).and_then(Value::as_table_mut) else { return };
-        let kind = kind_label(t);
-        ui.label(RichText::new(kind).size(16.0).strong());
+        let kind = kind(t);
+        ui.label(RichText::new(kind_label(t)).size(16.0).strong());
         let mut name = layer_name(t);
         if ui.add(egui::TextEdit::singleline(&mut name).desired_width(f32::INFINITY)).changed() {
             t.insert("name".into(), name.into());
         }
         ui.add_space(8.0);
         let s = |ui: &mut egui::Ui, t: &mut Table, k: &str, l: &str, r: (f64, f64), d: f64| slider(ui, t, &defs, k, l, r, d);
-        s(ui, t, "opacity", "Opacidade", (0.0, 1.0), 1.0);
-        s(ui, t, "parallax", "Paralaxe com o mouse", (-2.0, 2.0), 0.0);
+        s(ui, t, "opacity", tr!("Opacidade", "Opacity"), (0.0, 1.0), 1.0);
+        s(ui, t, "parallax", tr!("Paralaxe com o mouse", "Mouse parallax"), (-2.0, 2.0), 0.0);
         let bools = |k: &PropKind| matches!(k, PropKind::Bool { .. });
-        if !bound_row(ui, t, "visible", "Visível", true.into()) && defs.values().any(|d| bools(&d.kind)) {
+        if !bound_row(ui, t, "visible", tr!("Visível", "Visible"), true.into()) && defs.values().any(|d| bools(&d.kind)) {
             ui.horizontal(|ui| {
-                ui.label("Visibilidade");
+                ui.label(tr!("Visibilidade", "Visibility"));
                 link_menu(ui, t, "visible", &defs, bools);
             });
         }
         let mut add = t.get("blend").and_then(Value::as_str) == Some("add");
-        if ui.checkbox(&mut add, "Somar luz ao fundo").changed() {
+        if ui.checkbox(&mut add, tr!("Somar luz ao fundo", "Add light to what is below")).changed() {
             t.insert("blend".into(), if add { "add" } else { "normal" }.into());
         }
         ui.add_space(6.0);
         ui.separator();
         match kind {
-            "Imagem" => {
-                if ui.button("Trocar imagem…").clicked() {
+            "image" => {
+                if ui.button(tr!("Trocar imagem…", "Replace image…")).clicked() {
                     pick = Some(Pick::Replace(i, "file"));
                 }
                 let mut cover = !t.contains_key("height");
-                if ui.checkbox(&mut cover, "Cobrir a tela inteira").changed() {
+                if ui.checkbox(&mut cover, tr!("Cobrir a tela inteira", "Cover the whole screen")).changed() {
                     if cover {
                         t.remove("height");
                         t.remove("position");
@@ -914,41 +926,41 @@ impl Editor {
                     }
                 }
                 if !cover {
-                    s(ui, t, "height", "Tamanho", (0.02, 2.0), 0.5);
-                    pair_row(ui, t, "position", "Posição", ["x ", "y "], (-1.0, 2.0), [0.5, 0.5], 0.005);
+                    s(ui, t, "height", tr!("Tamanho", "Size"), (0.02, 2.0), 0.5);
+                    pair_row(ui, t, "position", tr!("Posição", "Position"), ["x ", "y "], (-1.0, 2.0), [0.5, 0.5], 0.005);
                 }
-                color(ui, t, &defs, "color", "Tonalidade", "#ffffff");
-                egui::CollapsingHeader::new("Movimento").default_open(true).show(ui, |ui| {
-                    pair_row(ui, t, "sway", "Balanço", ["graus ", "período "], (0.0, 60.0), [0.0, 0.0], 0.05);
-                    pair_row(ui, t, "bob", "Flutuação", ["altura ", "período "], (0.0, 60.0), [0.0, 0.0], 0.005);
-                    pair_row(ui, t, "scroll", "Rolagem", ["x ", "y "], (-2.0, 2.0), [0.0, 0.0], 0.002);
-                    s(ui, t, "spin", "Rotação (graus/s)", (-180.0, 180.0), 0.0);
-                    s(ui, t, "bass_scale", "Pulsar com o grave", (0.0, 1.0), 0.0);
+                color(ui, t, &defs, "color", tr!("Tonalidade", "Tint"), "#ffffff");
+                egui::CollapsingHeader::new(tr!("Movimento", "Motion")).default_open(true).show(ui, |ui| {
+                    pair_row(ui, t, "sway", tr!("Balanço", "Sway"), [tr!("graus ", "degrees "), tr!("período ", "period ")], (0.0, 60.0), [0.0, 0.0], 0.05);
+                    pair_row(ui, t, "bob", tr!("Flutuação", "Bobbing"), [tr!("altura ", "height "), tr!("período ", "period ")], (0.0, 60.0), [0.0, 0.0], 0.005);
+                    pair_row(ui, t, "scroll", tr!("Rolagem", "Scrolling"), ["x ", "y "], (-2.0, 2.0), [0.0, 0.0], 0.002);
+                    s(ui, t, "spin", tr!("Rotação (graus/s)", "Rotation (degrees/s)"), (-180.0, 180.0), 0.0);
+                    s(ui, t, "bass_scale", tr!("Pulsar com o grave", "Pulse with the bass"), (0.0, 1.0), 0.0);
                 });
             }
-            "Partículas" => {
-                s(ui, t, "count", "Quantidade", (0.0, 2000.0), 100.0);
-                color(ui, t, &defs, "color", "Cor", "#ffffff");
+            "particles" => {
+                s(ui, t, "count", tr!("Quantidade", "Amount"), (0.0, 2000.0), 100.0);
+                color(ui, t, &defs, "color", tr!("Cor", "Color"), "#ffffff");
                 ui.horizontal(|ui| {
-                    if ui.button("Imagem da partícula…").clicked() {
+                    if ui.button(tr!("Imagem da partícula…", "Particle image…")).clicked() {
                         pick = Some(Pick::Replace(i, "sprite"));
                     }
-                    if t.contains_key("sprite") && ui.button("Remover").clicked() {
+                    if t.contains_key("sprite") && ui.button(tr!("Remover", "Remove")).clicked() {
                         t.remove("sprite");
                     }
                 });
-                pair_row(ui, t, "size", "Tamanho", ["mín ", "máx "], (0.0005, 1.0), [0.004, 0.01], 0.0005);
-                pair_row(ui, t, "life", "Duração (s)", ["mín ", "máx "], (0.1, 120.0), [4.0, 8.0], 0.05);
-                pair_row(ui, t, "velocity", "Velocidade", ["x ", "y "], (-5.0, 5.0), [0.0, 0.0], 0.005);
-                s(ui, t, "spread", "Dispersão", (0.0, 1.0), 0.0);
-                s(ui, t, "turbulence", "Turbulência", (0.0, 0.5), 0.0);
-                s(ui, t, "twinkle", "Cintilação", (0.0, 1.0), 0.0);
-                s(ui, t, "stretch", "Alongamento", (0.1, 40.0), 1.0);
+                pair_row(ui, t, "size", tr!("Tamanho", "Size"), [tr!("mín ", "min "), tr!("máx ", "max ")], (0.0005, 1.0), [0.004, 0.01], 0.0005);
+                pair_row(ui, t, "life", tr!("Duração (s)", "Lifetime (s)"), [tr!("mín ", "min "), tr!("máx ", "max ")], (0.1, 120.0), [4.0, 8.0], 0.05);
+                pair_row(ui, t, "velocity", tr!("Velocidade", "Speed"), ["x ", "y "], (-5.0, 5.0), [0.0, 0.0], 0.005);
+                s(ui, t, "spread", tr!("Dispersão", "Spread"), (0.0, 1.0), 0.0);
+                s(ui, t, "turbulence", tr!("Turbulência", "Turbulence"), (0.0, 0.5), 0.0);
+                s(ui, t, "twinkle", tr!("Cintilação", "Twinkle"), (0.0, 1.0), 0.0);
+                s(ui, t, "stretch", tr!("Alongamento", "Stretch"), (0.1, 40.0), 1.0);
                 let mut a = list(t, "area", [0.0, 0.0, 1.0, 1.0]);
-                ui.label("Área onde nascem");
+                ui.label(tr!("Área onde nascem", "Spawn area"));
                 egui::Grid::new("area").show(ui, |ui| {
                     let mut changed = false;
-                    for (n, (k, l)) in [(0, "esquerda "), (2, "direita "), (1, "topo "), (3, "base ")].into_iter().enumerate() {
+                    for (n, (k, l)) in [(0, tr!("esquerda ", "left ")), (2, tr!("direita ", "right ")), (1, tr!("topo ", "top ")), (3, tr!("base ", "bottom "))].into_iter().enumerate() {
                         changed |= ui.add(egui::DragValue::new(&mut a[k]).speed(0.005).range(-1.0..=2.0).max_decimals(3).prefix(l)).changed();
                         if n == 1 {
                             ui.end_row();
@@ -959,29 +971,29 @@ impl Editor {
                     }
                 });
             }
-            "Texto" => {
+            "clock" => {
                 let mut text = t.get("format").and_then(Value::as_str).unwrap_or("%H:%M").to_string();
-                ui.label("Texto");
+                ui.label(tr!("Texto", "Text"));
                 if ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY)).changed() {
                     t.insert("format".into(), text.into());
                 }
-                ui.label(RichText::new("%H:%M hora · %S segundos · %d/%m data · %A dia da semana").size(12.0).color(pal().muted));
+                ui.label(RichText::new(tr!("%H:%M hora · %S segundos · %d/%m data · %A dia da semana", "%H:%M time · %S seconds · %m/%d date · %A weekday")).size(12.0).color(pal().muted));
                 let mut font = t.get("font").and_then(Value::as_str).unwrap_or("").to_string();
-                ui.label("Fonte");
-                if ui.add(egui::TextEdit::singleline(&mut font).hint_text("Padrão do sistema").desired_width(f32::INFINITY)).changed() {
+                ui.label(tr!("Fonte", "Font"));
+                if ui.add(egui::TextEdit::singleline(&mut font).hint_text(tr!("Padrão do sistema", "System default")).desired_width(f32::INFINITY)).changed() {
                     if font.is_empty() {
                         t.remove("font");
                     } else {
                         t.insert("font".into(), font.into());
                     }
                 }
-                s(ui, t, "height", "Tamanho", (0.01, 1.0), 0.1);
-                color(ui, t, &defs, "color", "Cor", "#ffffff");
-                pair_row(ui, t, "position", "Posição", ["x ", "y "], (-1.0, 2.0), [0.5, 0.5], 0.005);
+                s(ui, t, "height", tr!("Tamanho", "Size"), (0.01, 1.0), 0.1);
+                color(ui, t, &defs, "color", tr!("Cor", "Color"), "#ffffff");
+                pair_row(ui, t, "position", tr!("Posição", "Position"), ["x ", "y "], (-1.0, 2.0), [0.5, 0.5], 0.005);
             }
             _ => {}
         }
-        if matches!(kind, "Imagem" | "Ajuste") {
+        if matches!(kind, "image" | "adjust") {
             ui.add_space(6.0);
             ui.separator();
             let paint = effects_panel(ui, t, &defs, p.brush.as_ref().filter(|b| b.layer == i).map(|b| b.effect));
@@ -1023,12 +1035,12 @@ fn effects_panel(ui: &mut egui::Ui, layer: &mut Table, defs: &Defs, painting: Op
     let list = layer.entry("effects").or_insert_with(|| Value::Array(vec![]));
     let Some(list) = list.as_array_mut() else { return None };
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Efeitos").size(16.0).strong());
+        ui.label(RichText::new(tr!("Efeitos", "Effects")).size(16.0).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.menu_button("Adicionar", |ui| {
+            ui.menu_button(tr!("Adicionar", "Add"), |ui| {
                 egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                     for e in effects::EFFECTS {
-                        if ui.button(e.label).clicked() {
+                        if ui.button(pick(e.label)).clicked() {
                             list.push(Value::Table(table(&[("type", e.id.into())])));
                             ui.close_menu();
                         }
@@ -1042,39 +1054,39 @@ fn effects_panel(ui: &mut egui::Ui, layer: &mut Table, defs: &Defs, painting: Op
     for (i, v) in list.iter_mut().enumerate() {
         let Some(t) = v.as_table_mut() else { continue };
         let def: Option<&EffectDef> = t.get("type").and_then(Value::as_str).and_then(effects::find);
-        let label = def.map_or("Efeito desconhecido", |d| d.label);
+        let label = def.map_or(tr!("Efeito desconhecido", "Unknown effect"), |d| pick(d.label));
         ui.push_id(i, |ui| {
             egui::CollapsingHeader::new(label).id_salt("efeito").default_open(true).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let mut on = t.get("visible").and_then(Value::as_bool).unwrap_or(true);
-                    if ui.checkbox(&mut on, "Ativo").changed() {
+                    if ui.checkbox(&mut on, tr!("Ativo", "On")).changed() {
                         t.insert("visible".into(), on.into());
                     }
-                    if ui.add_enabled(i > 0, egui::Button::new("Antes").small()).clicked() {
+                    if ui.add_enabled(i > 0, egui::Button::new(tr!("Antes", "Earlier")).small()).clicked() {
                         op = Some((i, 'u'));
                     }
-                    if ui.add_enabled(i + 1 < n, egui::Button::new("Depois").small()).clicked() {
+                    if ui.add_enabled(i + 1 < n, egui::Button::new(tr!("Depois", "Later")).small()).clicked() {
                         op = Some((i, 'd'));
                     }
-                    if ui.small_button("Excluir").clicked() {
+                    if ui.small_button(tr!("Excluir", "Delete")).clicked() {
                         op = Some((i, 'x'));
                     }
                 });
                 if let Some(d) = def {
                     for x in d.params {
-                        slider(ui, t, defs, x.name, x.label, (x.min as f64, x.max as f64), x.default as f64);
+                        slider(ui, t, defs, x.name, pick(x.label), (x.min as f64, x.max as f64), x.default as f64);
                     }
                     if let Some(c) = d.color {
-                        color(ui, t, defs, "color", "Cor", c);
+                        color(ui, t, defs, "color", tr!("Cor", "Color"), c);
                     }
                 }
                 ui.horizontal(|ui| {
                     let has = t.contains_key("mask");
-                    let text = if painting == Some(i) { "Pintando…" } else if has { "Editar máscara" } else { "Pintar máscara" };
-                    if ui.button(text).on_hover_text("Escolha com o pincel onde o efeito aparece").clicked() {
+                    let text = if painting == Some(i) { tr!("Pintando…", "Painting…") } else if has { tr!("Editar máscara", "Edit mask") } else { tr!("Pintar máscara", "Paint mask") };
+                    if ui.button(text).on_hover_text(tr!("Escolha com o pincel onde o efeito aparece", "Use the brush to choose where the effect shows")).clicked() {
                         paint = Some(i);
                     }
-                    if has && ui.button("Remover máscara").clicked() {
+                    if has && ui.button(tr!("Remover máscara", "Remove mask")).clicked() {
                         t.remove("mask");
                     }
                 });
@@ -1093,21 +1105,21 @@ fn effects_panel(ui: &mut egui::Ui, layer: &mut Table, defs: &Defs, painting: Op
 }
 
 fn project_panel(ui: &mut egui::Ui, doc: &mut Manifest) {
-    ui.label(RichText::new("Projeto").size(16.0).strong());
-    ui.label("Autor");
+    ui.label(RichText::new(tr!("Projeto", "Project")).size(16.0).strong());
+    ui.label(tr!("Autor", "Author"));
     ui.add(egui::TextEdit::singleline(&mut doc.author).desired_width(f32::INFINITY));
-    ui.label("Descrição");
+    ui.label(tr!("Descrição", "Description"));
     ui.add(egui::TextEdit::multiline(&mut doc.description).desired_rows(3).desired_width(f32::INFINITY));
     ui.add_space(10.0);
     ui.separator();
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Propriedades").size(16.0).strong());
+        ui.label(RichText::new(tr!("Propriedades", "Properties")).size(16.0).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.menu_button("Adicionar", |ui| {
+            ui.menu_button(tr!("Adicionar", "Add"), |ui| {
                 let kinds = [
-                    ("Número", "numero", PropKind::Float { default: 1.0, min: 0.0, max: 1.0 }),
-                    ("Cor", "cor", PropKind::Color { default: "#ffffff".into() }),
-                    ("Ligado/desligado", "opcao", PropKind::Bool { default: true }),
+                    (tr!("Número", "Number"), tr!("numero", "number"), PropKind::Float { default: 1.0, min: 0.0, max: 1.0 }),
+                    (tr!("Cor", "Color"), tr!("cor", "color"), PropKind::Color { default: "#ffffff".into() }),
+                    (tr!("Ligado/desligado", "On/off"), tr!("opcao", "toggle"), PropKind::Bool { default: true }),
                 ];
                 for (label, name, kind) in kinds {
                     if ui.button(label).clicked() {
@@ -1121,7 +1133,7 @@ fn project_panel(ui: &mut egui::Ui, doc: &mut Manifest) {
         });
     });
     ui.label(
-        RichText::new("Aparecem na Biblioteca para quem usa o wallpaper. Ligue uma propriedade a um campo pelo botão \"ligar\" no inspetor da camada.")
+        RichText::new(tr!("Aparecem na Biblioteca para quem usa o wallpaper. Ligue uma propriedade a um campo pelo botão \"ligar\" no inspetor da camada.", "Shown in the Library to whoever uses the wallpaper. Attach a property to a field with the \"link\" button in the layer inspector."))
             .size(12.0)
             .color(pal().muted),
     );
@@ -1131,26 +1143,26 @@ fn project_panel(ui: &mut egui::Ui, doc: &mut Manifest) {
         ui.push_id(key, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(key).color(pal().accent));
-                if ui.small_button("Excluir").clicked() {
+                if ui.small_button(tr!("Excluir", "Delete")).clicked() {
                     remove = Some(key.clone());
                 }
             });
             let mut label = d.label.clone().unwrap_or_default();
-            if ui.add(egui::TextEdit::singleline(&mut label).hint_text("Rótulo").desired_width(f32::INFINITY)).changed() {
+            if ui.add(egui::TextEdit::singleline(&mut label).hint_text(tr!("Rótulo", "Label")).desired_width(f32::INFINITY)).changed() {
                 d.label = Some(label);
             }
             match &mut d.kind {
                 PropKind::Float { default, min, max } => {
                     ui.horizontal(|ui| {
-                        ui.add(egui::DragValue::new(min).speed(0.05).prefix("mín "));
-                        ui.add(egui::DragValue::new(max).speed(0.05).prefix("máx "));
+                        ui.add(egui::DragValue::new(min).speed(0.05).prefix(tr!("mín ", "min ")));
+                        ui.add(egui::DragValue::new(max).speed(0.05).prefix(tr!("máx ", "max ")));
                         *max = max.max(*min);
-                        ui.add(egui::DragValue::new(default).speed(0.01).range(*min..=*max).prefix("padrão "));
+                        ui.add(egui::DragValue::new(default).speed(0.01).range(*min..=*max).prefix(tr!("padrão ", "default ")));
                         *default = default.max(*min).min(*max);
                     });
                 }
                 PropKind::Bool { default } => {
-                    ui.checkbox(default, "Ligado por padrão");
+                    ui.checkbox(default, tr!("Ligado por padrão", "On by default"));
                 }
                 PropKind::Color { default } => {
                     let mut c = parse_color(default).unwrap_or_default().map(|v| (v * 255.0).round() as u8);

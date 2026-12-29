@@ -1,5 +1,6 @@
 //! Descoberta de wallpapers instalados.
 
+use crate::lang::trf;
 use crate::{
     config::Config,
     manifest::{kind_of_file, Kind, Wallpaper},
@@ -207,12 +208,23 @@ pub fn find(cfg: &Config, query: &str) -> Result<PathBuf> {
                 || w.path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == q)
         })
         .map(|w| w.path)
-        .ok_or_else(|| anyhow::anyhow!("\"{query}\" não é um arquivo nem está na biblioteca (veja `vivaz list`)"))
+        .ok_or_else(|| anyhow::anyhow!(trf!("\"{query}\" não é um arquivo nem está na biblioteca (veja `vivaz list`)", "\"{query}\" is neither a file nor in the library (see `vivaz list`)")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn examples_are_translated() {
+        for d in BUILTIN.dirs() {
+            let text = d.get_file(d.path().join("wallpaper.toml")).unwrap().contents_utf8().unwrap();
+            let m: crate::manifest::Manifest = toml::from_str(text).unwrap();
+            let en = &m.translations["en"];
+            assert!(en.title.is_some() && en.description.is_some(), "{}", m.title);
+            assert!(en.labels.keys().eq(m.properties.keys()), "{}", m.title);
+        }
+    }
 
     #[test]
     fn reads_engine_settings() {

@@ -7,6 +7,7 @@ pub mod video;
 pub mod we;
 pub mod web;
 
+use crate::lang::tr;
 use crate::{
     audio::Audio,
     config::{Fit, Props, Settings},
@@ -92,7 +93,7 @@ impl Loader {
             Kind::Scene => Box::new(scene::Scene::new(gl, w, props)?),
             Kind::WeScene => Box::new(we::WeScene::new(gl, w, props, &self.egl, &self.waker)?),
             Kind::Web => Box::new(web::Web::new(w, props, self.place.as_ref())?),
-            Kind::Unsupported => bail!(w.note.clone().unwrap_or_else(|| "formato não suportado".into())),
+            Kind::Unsupported => bail!(w.note.clone().unwrap_or_else(|| tr!("formato não suportado", "unsupported format").into())),
         })
     }
 }

@@ -3,6 +3,7 @@
 //! Na área de trabalho do Windows 11 24H2 em diante, janelas que usam SwapBuffers não aparecem:
 //! a janela-mãe não tem superfície de composição. Uma swapchain tem a sua própria.
 
+use crate::lang::{tr, trf};
 use super::egl::Egl;
 use anyhow::{bail, Context, Result};
 use glow::HasContext;
@@ -46,7 +47,7 @@ impl Device {
         let f = |name: &str| -> Result<*mut c_void> {
             let p = egl.proc_address(name);
             if p.is_null() {
-                bail!("o driver de vídeo não oferece {name}: atualize-o");
+                bail!(trf!("o driver de vídeo não oferece {name}: atualize-o", "the graphics driver does not provide {name}: update it"));
             }
             Ok(p)
         };
@@ -72,13 +73,13 @@ impl Device {
                 None,
                 Some(&mut context),
             )
-            .context("criando o dispositivo Direct3D")?;
-            let device = device.context("dispositivo Direct3D ausente")?;
+            .context(tr!("criando o dispositivo Direct3D", "creating the Direct3D device"))?;
+            let device = device.context(tr!("dispositivo Direct3D ausente", "no Direct3D device"))?;
             let handle = (interop.open)(device.as_raw());
             if handle.is_null() {
-                bail!("o driver de vídeo recusou a ligação entre OpenGL e Direct3D");
+                bail!(tr!("o driver de vídeo recusou a ligação entre OpenGL e Direct3D", "the graphics driver refused to link OpenGL and Direct3D"));
             }
-            let context = context.context("contexto Direct3D ausente")?;
+            let context = context.context(tr!("contexto Direct3D ausente", "no Direct3D context"))?;
             Ok(Rc::new(Self { gl: Rc::new(egl.gl()), device, context, interop, handle }))
         }
     }
@@ -132,7 +133,7 @@ impl Screen {
             };
             let chain = factory
                 .CreateSwapChainForHwnd(&dev.device, HWND(window), &desc, None, None)
-                .context("criando a swapchain")?;
+                .context(tr!("criando a swapchain", "creating the swapchain"))?;
             let chain2 = chain.cast::<IDXGISwapChain2>()?;
             chain2.SetMaximumFrameLatency(1)?;
             let ready = chain2.GetFrameLatencyWaitableObject();
@@ -150,7 +151,7 @@ impl Screen {
             };
             let mut shared = None;
             dev.device.CreateTexture2D(&desc, None, Some(&mut shared))?;
-            let shared = shared.context("textura compartilhada ausente")?;
+            let shared = shared.context(tr!("textura compartilhada ausente", "no shared texture"))?;
 
             let texture = || gl.create_texture().map_err(anyhow::Error::msg);
             let (shared_gl, color) = (texture()?, texture()?);
@@ -158,7 +159,7 @@ impl Screen {
             let object =
                 (dev.interop.register)(dev.handle, shared.as_raw(), shared_gl.0.get(), glow::TEXTURE_2D, WRITE_DISCARD);
             if object.is_null() {
-                bail!("o driver não compartilhou a textura com o Direct3D");
+                bail!(tr!("o driver não compartilhou a textura com o Direct3D", "the driver did not share the texture with Direct3D"));
             }
             let (w, h) = (size[0] as i32, size[1] as i32);
             let framebuffer = || gl.create_framebuffer().map_err(anyhow::Error::msg);
@@ -189,7 +190,7 @@ impl Screen {
                     );
                     let s = gl.check_framebuffer_status(glow::FRAMEBUFFER);
                     if s != glow::FRAMEBUFFER_COMPLETE {
-                        bail!("framebuffer incompleto (0x{s:x})");
+                        bail!(trf!("framebuffer incompleto (0x{s:x})", "incomplete framebuffer (0x{s:x})"));
                     }
                 }
                 Ok(())
@@ -202,7 +203,7 @@ impl Screen {
     unsafe fn locked(&self, f: impl FnOnce() -> Result<()>) -> Result<()> {
         let mut o = self.object;
         if (self.dev.interop.lock)(self.dev.handle, 1, &mut o) == 0 {
-            bail!("a textura compartilhada está ocupada");
+            bail!(tr!("a textura compartilhada está ocupada", "the shared texture is busy"));
         }
         let r = f();
         (self.dev.interop.unlock)(self.dev.handle, 1, &mut o);

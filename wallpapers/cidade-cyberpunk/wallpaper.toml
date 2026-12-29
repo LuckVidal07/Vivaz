@@ -61,3 +61,16 @@ type = "color"
 label = "Segunda cor"
 default = "#18d8ff"
 order = 7
+
+[translations.en]
+title = "Cyberpunk city"
+description = "A megacity at night: neon, rain, flying cars and wet streets. The layers follow the mouse."
+
+[translations.en.labels]
+velocidade = "Speed"
+neon = "Neon brightness"
+chuva = "Rain"
+neblina = "Fog"
+trafego = "Flying cars"
+cor_a = "First color"
+cor_b = "Second color"

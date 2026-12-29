@@ -3,6 +3,7 @@
 use crate::{
     config::Fit,
     gfx::{Gl, Painter, Program, Target, Texture, FULLSCREEN_VERT},
+    lang::{trf, Pair},
     manifest::parse_color,
 };
 use anyhow::{Context, Result};
@@ -12,7 +13,7 @@ use std::{collections::HashMap, path::PathBuf, rc::Rc};
 
 pub struct Param {
     pub name: &'static str,
-    pub label: &'static str,
+    pub label: Pair,
     pub min: f32,
     pub max: f32,
     pub default: f32,
@@ -20,14 +21,14 @@ pub struct Param {
 
 pub struct EffectDef {
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: Pair,
     pub params: &'static [Param],
     /// Cor padrão, se o efeito usa uma
     pub color: Option<&'static str>,
     source: &'static str,
 }
 
-const fn p(name: &'static str, label: &'static str, min: f32, max: f32, default: f32) -> Param {
+const fn p(name: &'static str, label: Pair, min: f32, max: f32, default: f32) -> Param {
     Param { name, label, min, max, default }
 }
 
@@ -35,18 +36,18 @@ const fn p(name: &'static str, label: &'static str, min: f32, max: f32, default:
 pub const EFFECTS: &[EffectDef] = &[
     EffectDef {
         id: "ondas",
-        label: "Ondas",
+        label: ["Ondas", "Waves"],
         color: None,
-        params: &[p("forca", "Força", 0.0, 1.0, 0.25), p("velocidade", "Velocidade", 0.0, 10.0, 2.0), p("escala", "Escala", 1.0, 100.0, 20.0), p("angulo", "Direção", 0.0, 360.0, 0.0)],
+        params: &[p("forca", ["Força", "Strength"], 0.0, 1.0, 0.25), p("velocidade", ["Velocidade", "Speed"], 0.0, 10.0, 2.0), p("escala", ["Escala", "Scale"], 1.0, 100.0, 20.0), p("angulo", ["Direção", "Direction"], 0.0, 360.0, 0.0)],
         source: "vec2 d = vec2(cos(radians(angulo)), sin(radians(angulo)));
             float w = sin(uTime * velocidade + dot(uv * aspect, d) * escala);
             return src(uv + vec2(-d.y, d.x) * w * forca * forca * 0.08 * m);",
     },
     EffectDef {
         id: "folhagem",
-        label: "Balanço de folhagem",
+        label: ["Balanço de folhagem", "Foliage sway"],
         color: None,
-        params: &[p("forca", "Força", 0.0, 1.0, 0.35), p("velocidade", "Velocidade", 0.0, 5.0, 1.0), p("escala", "Variação", 1.0, 20.0, 5.0)],
+        params: &[p("forca", ["Força", "Strength"], 0.0, 1.0, 0.35), p("velocidade", ["Velocidade", "Speed"], 0.0, 5.0, 1.0), p("escala", ["Variação", "Variation"], 1.0, 20.0, 5.0)],
         source: "float n = noise(uv * aspect * escala) * 6.28;
             float t = uTime * velocidade;
             vec2 o = vec2(sin(t + n) + 0.5 * sin(t * 2.3 + n * 1.7), 0.35 * cos(t * 1.3 + n));
@@ -54,9 +55,9 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "agua",
-        label: "Ondulação de água",
+        label: ["Ondulação de água", "Water ripples"],
         color: None,
-        params: &[p("forca", "Força", 0.0, 1.0, 0.3), p("velocidade", "Velocidade", 0.0, 5.0, 1.0), p("escala", "Escala", 1.0, 60.0, 18.0)],
+        params: &[p("forca", ["Força", "Strength"], 0.0, 1.0, 0.3), p("velocidade", ["Velocidade", "Speed"], 0.0, 5.0, 1.0), p("escala", ["Escala", "Scale"], 1.0, 60.0, 18.0)],
         source: "vec2 q = uv * aspect * escala * vec2(1.0, 2.2);
             float t = uTime * velocidade * 0.6;
             float a = noise(q + vec2(t, t * 0.7)) + noise(q * 1.7 - vec2(t * 0.8, t));
@@ -65,43 +66,43 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "fluxo",
-        label: "Fluxo",
+        label: ["Fluxo", "Flow"],
         color: None,
-        params: &[p("angulo", "Direção", 0.0, 360.0, 0.0), p("velocidade", "Velocidade", 0.0, 3.0, 0.4), p("distancia", "Distância", 0.0, 0.3, 0.06)],
+        params: &[p("angulo", ["Direção", "Direction"], 0.0, 360.0, 0.0), p("velocidade", ["Velocidade", "Speed"], 0.0, 3.0, 0.4), p("distancia", ["Distância", "Distance"], 0.0, 0.3, 0.06)],
         source: "vec2 d = vec2(cos(radians(angulo)), sin(radians(angulo))) * distancia / aspect * m;
             float a = fract(uTime * velocidade), b = fract(a + 0.5);
             return mix(src(uv - d * (a - 0.5)), src(uv - d * (b - 0.5)), abs(a * 2.0 - 1.0));",
     },
     EffectDef {
         id: "tremor",
-        label: "Tremor",
+        label: ["Tremor", "Shake"],
         color: None,
-        params: &[p("forca", "Força", 0.0, 1.0, 0.2), p("velocidade", "Velocidade", 0.0, 20.0, 6.0)],
+        params: &[p("forca", ["Força", "Strength"], 0.0, 1.0, 0.2), p("velocidade", ["Velocidade", "Speed"], 0.0, 20.0, 6.0)],
         source: "float t = uTime * velocidade;
             vec2 o = vec2(noise(vec2(t, 1.0)), noise(vec2(3.0, t))) - 0.5;
             return src(uv + o * forca * 0.05 * m);",
     },
     EffectDef {
         id: "rolagem",
-        label: "Rolagem",
+        label: ["Rolagem", "Scrolling"],
         color: None,
-        params: &[p("x", "Horizontal", -1.0, 1.0, 0.05), p("y", "Vertical", -1.0, 1.0, 0.0)],
+        params: &[p("x", ["Horizontal", "Horizontal"], -1.0, 1.0, 0.05), p("y", ["Vertical", "Vertical"], -1.0, 1.0, 0.0)],
         source: "return mix(src(uv), src(fract(uv - vec2(x, y) * uTime)), m);",
     },
     EffectDef {
         id: "pulso",
-        label: "Pulso de luz",
+        label: ["Pulso de luz", "Light pulse"],
         color: Some("#ffffff"),
-        params: &[p("minimo", "Brilho mínimo", 0.0, 2.0, 0.7), p("maximo", "Brilho máximo", 0.0, 3.0, 1.3), p("velocidade", "Velocidade", 0.0, 10.0, 1.5), p("musica", "Reagir à música", 0.0, 1.0, 0.0)],
+        params: &[p("minimo", ["Brilho mínimo", "Minimum brightness"], 0.0, 2.0, 0.7), p("maximo", ["Brilho máximo", "Maximum brightness"], 0.0, 3.0, 1.3), p("velocidade", ["Velocidade", "Speed"], 0.0, 10.0, 1.5), p("musica", ["Reagir à música", "React to music"], 0.0, 1.0, 0.0)],
         source: "float k = mix(0.5 + 0.5 * sin(uTime * velocidade), uBass, musica);
             vec4 c = src(uv);
             return vec4(c.rgb * mix(vec3(1.0), color * mix(minimo, maximo, k), m), c.a);",
     },
     EffectDef {
         id: "raios",
-        label: "Raios de luz",
+        label: ["Raios de luz", "Light rays"],
         color: Some("#fff0d0"),
-        params: &[p("centro_x", "Centro X", -0.5, 1.5, 0.5), p("centro_y", "Centro Y", -0.5, 1.5, 0.0), p("intensidade", "Intensidade", 0.0, 3.0, 1.0), p("alcance", "Alcance", 0.05, 1.0, 0.6), p("limiar", "Limiar", 0.0, 1.0, 0.55)],
+        params: &[p("centro_x", ["Centro X", "Center X"], -0.5, 1.5, 0.5), p("centro_y", ["Centro Y", "Center Y"], -0.5, 1.5, 0.0), p("intensidade", ["Intensidade", "Intensity"], 0.0, 3.0, 1.0), p("alcance", ["Alcance", "Reach"], 0.05, 1.0, 0.6), p("limiar", ["Limiar", "Threshold"], 0.0, 1.0, 0.55)],
         source: "vec2 c = vec2(centro_x, centro_y), d = (c - uv) * alcance / 40.0, q = uv + d * hash(uv * uRes);
             vec3 sum = vec3(0.0);
             for (int i = 0; i < 40; i++) {
@@ -115,9 +116,9 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "brilho",
-        label: "Brilho difuso",
+        label: ["Brilho difuso", "Bloom"],
         color: None,
-        params: &[p("intensidade", "Intensidade", 0.0, 3.0, 0.8), p("raio", "Raio", 1.0, 80.0, 24.0), p("limiar", "Limiar", 0.0, 1.0, 0.6)],
+        params: &[p("intensidade", ["Intensidade", "Intensity"], 0.0, 3.0, 0.8), p("raio", ["Raio", "Radius"], 1.0, 80.0, 24.0), p("limiar", ["Limiar", "Threshold"], 0.0, 1.0, 0.6)],
         source: "vec3 sum = vec3(0.0);
             float t = 0.0;
             for (int i = 0; i < 48; i++) {
@@ -132,9 +133,9 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "desfoque",
-        label: "Desfoque",
+        label: ["Desfoque", "Blur"],
         color: None,
-        params: &[p("raio", "Raio", 0.0, 60.0, 10.0)],
+        params: &[p("raio", ["Raio", "Radius"], 0.0, 60.0, 10.0)],
         source: "vec4 sum = vec4(0.0);
             float t = 0.0;
             for (int i = 0; i < 48; i++) {
@@ -146,9 +147,9 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "cor",
-        label: "Ajuste de cor",
+        label: ["Ajuste de cor", "Color adjustment"],
         color: None,
-        params: &[p("matiz", "Matiz", -180.0, 180.0, 0.0), p("saturacao", "Saturação", 0.0, 3.0, 1.0), p("brilho", "Brilho", 0.0, 3.0, 1.0), p("contraste", "Contraste", 0.0, 3.0, 1.0)],
+        params: &[p("matiz", ["Matiz", "Hue"], -180.0, 180.0, 0.0), p("saturacao", ["Saturação", "Saturation"], 0.0, 3.0, 1.0), p("brilho", ["Brilho", "Brightness"], 0.0, 3.0, 1.0), p("contraste", ["Contraste", "Contrast"], 0.0, 3.0, 1.0)],
         source: "vec4 b = src(uv);
             vec3 c = b.rgb / max(b.a, 1e-4), k = vec3(0.57735);
             float h = radians(matiz);
@@ -159,45 +160,45 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "colorir",
-        label: "Colorir",
+        label: ["Colorir", "Colorize"],
         color: Some("#5c8cff"),
-        params: &[p("quantidade", "Quantidade", 0.0, 1.0, 0.5)],
+        params: &[p("quantidade", ["Quantidade", "Amount"], 0.0, 1.0, 0.5)],
         source: "vec4 b = src(uv);
             vec3 c = dot(b.rgb, vec3(0.2126, 0.7152, 0.0722)) * color * 1.6;
             return vec4(mix(b.rgb, min(c, vec3(b.a)), quantidade * m), b.a);",
     },
     EffectDef {
         id: "cromatica",
-        label: "Aberração cromática",
+        label: ["Aberração cromática", "Chromatic aberration"],
         color: None,
-        params: &[p("forca", "Força", 0.0, 1.0, 0.3), p("musica", "Reagir à música", 0.0, 1.0, 0.0)],
+        params: &[p("forca", ["Força", "Strength"], 0.0, 1.0, 0.3), p("musica", ["Reagir à música", "React to music"], 0.0, 1.0, 0.0)],
         source: "vec2 d = (uv - 0.5) * forca * 0.03 * m * mix(1.0, uBass * 2.0, musica);
             vec4 g = src(uv);
             return vec4(src(uv + d).r, g.g, src(uv - d).b, g.a);",
     },
     EffectDef {
         id: "granulado",
-        label: "Granulado de filme",
+        label: ["Granulado de filme", "Film grain"],
         color: None,
-        params: &[p("quantidade", "Quantidade", 0.0, 1.0, 0.25)],
+        params: &[p("quantidade", ["Quantidade", "Amount"], 0.0, 1.0, 0.25)],
         source: "vec4 b = src(uv);
             float n = hash(floor(uv * uRes) + fract(uTime) * 91.7) - 0.5;
             return vec4(clamp(b.rgb + n * quantidade * 0.4 * m * b.a, 0.0, 1.0), b.a);",
     },
     EffectDef {
         id: "vinheta",
-        label: "Vinheta",
+        label: ["Vinheta", "Vignette"],
         color: None,
-        params: &[p("quantidade", "Quantidade", 0.0, 1.0, 0.6), p("raio", "Raio", 0.1, 1.5, 0.75)],
+        params: &[p("quantidade", ["Quantidade", "Amount"], 0.0, 1.0, 0.6), p("raio", ["Raio", "Radius"], 0.1, 1.5, 0.75)],
         source: "vec4 b = src(uv);
             float v = smoothstep(raio, raio * 0.35, length(uv - 0.5));
             return vec4(b.rgb * mix(1.0, v, quantidade * m), b.a);",
     },
     EffectDef {
         id: "crt",
-        label: "Tela antiga",
+        label: ["Tela antiga", "Old screen"],
         color: None,
-        params: &[p("linhas", "Linhas", 100.0, 1000.0, 400.0), p("quantidade", "Quantidade", 0.0, 1.0, 0.4), p("curvatura", "Curvatura", 0.0, 1.0, 0.0)],
+        params: &[p("linhas", ["Linhas", "Lines"], 100.0, 1000.0, 400.0), p("quantidade", ["Quantidade", "Amount"], 0.0, 1.0, 0.4), p("curvatura", ["Curvatura", "Curvature"], 0.0, 1.0, 0.0)],
         source: "vec2 q = uv - 0.5;
             q *= 1.0 + dot(q, q) * curvatura * 0.5 * m;
             q += 0.5;
@@ -208,9 +209,9 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "falha",
-        label: "Falha digital",
+        label: ["Falha digital", "Digital glitch"],
         color: None,
-        params: &[p("forca", "Força", 0.0, 1.0, 0.4), p("velocidade", "Velocidade", 0.0, 10.0, 3.0), p("musica", "Reagir à música", 0.0, 1.0, 0.0)],
+        params: &[p("forca", ["Força", "Strength"], 0.0, 1.0, 0.4), p("velocidade", ["Velocidade", "Speed"], 0.0, 10.0, 3.0), p("musica", ["Reagir à música", "React to music"], 0.0, 1.0, 0.0)],
         source: "float t = floor(uTime * velocidade * 4.0);
             float on = step(1.0 - forca * 0.6, hash(vec2(t, 7.0))) * mix(1.0, uBass * 1.5, musica);
             float row = floor(uv.y * (8.0 + 24.0 * hash(vec2(t, 1.0))));
@@ -220,9 +221,9 @@ pub const EFFECTS: &[EffectDef] = &[
     },
     EffectDef {
         id: "opacidade",
-        label: "Recorte por máscara",
+        label: ["Recorte por máscara", "Mask cutout"],
         color: None,
-        params: &[p("quantidade", "Opacidade", 0.0, 1.0, 1.0)],
+        params: &[p("quantidade", ["Opacidade", "Opacity"], 0.0, 1.0, 1.0)],
         source: "return src(uv) * m * quantidade;",
     },
 ];
@@ -302,7 +303,7 @@ impl Library {
     pub fn prepare(&mut self, id: &str) -> Result<()> {
         let def = find(id).with_context(|| {
             let all: Vec<_> = EFFECTS.iter().map(|e| e.id).collect();
-            format!("efeito \"{id}\" não existe (disponíveis: {})", all.join(", "))
+            trf!("efeito \"{id}\" não existe (disponíveis: {})", "effect \"{id}\" does not exist (available: {})", all.join(", "))
         })?;
         if !self.programs.contains_key(def.id) {
             let mut s = String::from(HEADER);
@@ -311,7 +312,7 @@ impl Library {
             }
             s += &format!("vec4 fx(vec2 uv, float m) {{\n{}\n}}\n", def.source);
             s += "void main() { vec2 uv = gl_FragCoord.xy / uRes; outColor = fx(uv, mask(uv)); }\n";
-            let program = Program::new(&self.gl, FULLSCREEN_VERT, &s).with_context(|| format!("efeito {id}"))?;
+            let program = Program::new(&self.gl, FULLSCREEN_VERT, &s).with_context(|| trf!("efeito {id}", "effect {id}"))?;
             self.programs.insert(def.id, Rc::new(program));
         }
         Ok(())

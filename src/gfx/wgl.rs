@@ -1,5 +1,6 @@
 //! Contexto OpenGL no Windows (WGL), com a mesma interface do módulo EGL.
 
+use crate::lang::tr;
 use anyhow::{bail, Context, Result};
 use std::{
     ffi::{c_void, CString},
@@ -50,7 +51,7 @@ unsafe fn attach(window: HWND) -> Result<Surface> {
     let f = format();
     let i = ChoosePixelFormat(dc, &f);
     if dc.is_null() || i == 0 || SetPixelFormat(dc, i, &f) == 0 {
-        bail!("formato de pixels não suportado pelo driver");
+        bail!(tr!("formato de pixels não suportado pelo driver", "pixel format not supported by the driver"));
     }
     Ok(Surface { window, dc })
 }
@@ -82,13 +83,13 @@ impl Egl {
         RegisterClassW(&class); // falha se já existir, o que não é problema
         let window = CreateWindowExW(0, class.lpszClassName, w!("Vivaz"), WS_POPUP, 0, 0, 1, 1, std::ptr::null_mut(), std::ptr::null_mut(), instance, std::ptr::null());
         if window.is_null() {
-            bail!("não foi possível criar a janela auxiliar");
+            bail!(tr!("não foi possível criar a janela auxiliar", "could not create the helper window"));
         }
         let hidden = attach(window)?;
         // O contexto moderno só pode ser pedido com um contexto antigo ativo.
         let old = wglCreateContext(hidden.dc);
         if old.is_null() || wglMakeCurrent(hidden.dc, old) == 0 {
-            bail!("OpenGL indisponível: atualize o driver de vídeo");
+            bail!(tr!("OpenGL indisponível: atualize o driver de vídeo", "OpenGL not available: update your graphics driver"));
         }
         type Create = unsafe extern "system" fn(HDC, HGLRC, *const i32) -> HGLRC;
         let f = proc("wglCreateContextAttribsARB");
@@ -103,7 +104,7 @@ impl Egl {
         wglMakeCurrent(std::ptr::null_mut(), std::ptr::null_mut());
         wglDeleteContext(old);
         if context.is_null() {
-            bail!("é necessário OpenGL 4.3 ou mais novo: atualize o driver de vídeo");
+            bail!(tr!("é necessário OpenGL 4.3 ou mais novo: atualize o driver de vídeo", "OpenGL 4.3 or newer is required: update your graphics driver"));
         }
         let this = Rc::new(Self { hidden, context });
         this.make_current()?;

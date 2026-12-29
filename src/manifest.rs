@@ -1,6 +1,7 @@
 //! Descrição de um wallpaper: `wallpaper.toml`, `project.json` (Steam Workshop)
 //! ou um arquivo avulso de vídeo, imagem ou shader.
 
+use crate::lang::{english, tr, trf};
 use crate::config::Props;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -29,13 +30,13 @@ pub enum Kind {
 impl Kind {
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Video => "Vídeo",
-            Kind::Image => "Imagem",
+            Kind::Video => tr!("Vídeo", "Video"),
+            Kind::Image => tr!("Imagem", "Image"),
             Kind::Shader => "Shader",
-            Kind::Scene => "Cena",
-            Kind::WeScene => "Cena (Workshop)",
+            Kind::Scene => tr!("Cena", "Scene"),
+            Kind::WeScene => tr!("Cena (Workshop)", "Scene (Workshop)"),
             Kind::Web => "Web",
-            Kind::Unsupported => "Não suportado",
+            Kind::Unsupported => tr!("Não suportado", "Unsupported"),
         }
     }
 }
@@ -135,19 +136,19 @@ impl PropDef {
                 };
                 if !options.iter().any(|o| o.value == t) {
                     let all: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
-                    bail!("opções válidas: {}", all.join(", "));
+                    bail!(trf!("opções válidas: {}", "valid options: {}", all.join(", ")));
                 }
                 Ok(PropValue::Text(t))
             }
             (PropKind::File { .. }, PropValue::Text(t)) if t.len() <= 4096 => Ok(v.clone()),
-            (PropKind::File { .. }, _) => bail!("esperado o caminho de um arquivo"),
+            (PropKind::File { .. }, _) => bail!(tr!("esperado o caminho de um arquivo", "expected a file path")),
             (PropKind::Text { .. }, PropValue::Text(t)) if t.len() <= 10_000 => Ok(v.clone()),
             (PropKind::Text { .. }, PropValue::Number(n)) => Ok(PropValue::Text(n.to_string())),
             (PropKind::Text { .. }, PropValue::Bool(b)) => Ok(PropValue::Text(b.to_string())),
-            (PropKind::Text { .. }, _) => bail!("texto longo demais"),
-            (PropKind::Float { .. }, _) => bail!("esperado um número"),
-            (PropKind::Bool { .. }, _) => bail!("esperado true ou false"),
-            (PropKind::Color { .. }, _) => bail!("esperada uma cor no formato #rrggbb"),
+            (PropKind::Text { .. }, _) => bail!(tr!("texto longo demais", "text too long")),
+            (PropKind::Float { .. }, _) => bail!(tr!("esperado um número", "expected a number")),
+            (PropKind::Bool { .. }, _) => bail!(tr!("esperado true ou false", "expected true or false")),
+            (PropKind::Color { .. }, _) => bail!(tr!("esperada uma cor no formato #rrggbb", "expected a color as #rrggbb")),
         }
     }
 }
@@ -189,6 +190,19 @@ pub struct Manifest {
     pub layers: Vec<toml::Value>,
     #[serde(default)]
     pub properties: BTreeMap<String, PropDef>,
+    /// Textos noutras línguas, pelo código dela
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: BTreeMap<String, Translation>,
+}
+
+/// Textos de um wallpaper noutra língua; o que faltar fica como no original.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Translation {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// Rótulos das propriedades, pelo nome delas
+    pub labels: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug)]
@@ -228,7 +242,7 @@ pub fn kind_of_file(path: &Path) -> Option<Kind> {
 impl Wallpaper {
     pub fn load(path: &Path) -> Result<Self> {
         let mut path =
-            dunce::canonicalize(path).with_context(|| format!("wallpaper não encontrado: {}", path.display()))?;
+            dunce::canonicalize(path).with_context(|| trf!("wallpaper não encontrado: {}", "wallpaper not found: {}", path.display()))?;
         let is_manifest =
             path.file_name().is_some_and(|n| n == "wallpaper.toml" || n == "project.json");
         if is_manifest {
@@ -241,10 +255,10 @@ impl Wallpaper {
             if path.join("project.json").is_file() {
                 return Self::from_workshop(path);
             }
-            bail!("{} não contém wallpaper.toml nem project.json", path.display());
+            bail!(trf!("{} não contém wallpaper.toml nem project.json", "{} has neither wallpaper.toml nor project.json", path.display()));
         }
         let kind = kind_of_file(&path)
-            .with_context(|| format!("formato de arquivo não reconhecido: {}", path.display()))?;
+            .with_context(|| trf!("formato de arquivo não reconhecido: {}", "unknown file format: {}", path.display()))?;
         let title = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let root = path.parent().unwrap_or(Path::new("/")).to_path_buf();
         let manifest = Manifest::simple(title, kind, Some(path.clone()));
@@ -253,14 +267,15 @@ impl Wallpaper {
 
     fn from_toml(root: PathBuf) -> Result<Self> {
         let file = root.join("wallpaper.toml");
-        let manifest: Manifest = toml::from_str(&fs::read_to_string(&file)?)
-            .with_context(|| format!("manifesto inválido: {}", file.display()))?;
+        let mut manifest: Manifest = toml::from_str(&fs::read_to_string(&file)?)
+            .with_context(|| trf!("manifesto inválido: {}", "invalid manifest: {}", file.display()))?;
         for (name, def) in &manifest.properties {
             if !is_identifier(name) {
-                bail!("nome de propriedade inválido: \"{name}\" (use letras, números e _)");
+                bail!(trf!("nome de propriedade inválido: \"{name}\" (use letras, números e _)", "invalid property name: \"{name}\" (use letters, digits and _)"));
             }
-            def.check(&def.default_value()).with_context(|| format!("propriedade \"{name}\""))?;
+            def.check(&def.default_value()).with_context(|| trf!("propriedade \"{name}\"", "property \"{name}\""))?;
         }
+        manifest.translate(if english() { "en" } else { "pt" });
         let w = Self { path: root.clone(), root, manifest, note: None, overlay: None };
         for f in w.manifest.file.iter().chain(w.manifest.buffers.iter().map(|b| &b.file)) {
             w.resolve(f)?;
@@ -272,7 +287,7 @@ impl Wallpaper {
         let file = root.join("project.json");
         let text = fs::read_to_string(&file)?;
         let p: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-            .with_context(|| format!("project.json inválido: {}", file.display()))?;
+            .with_context(|| trf!("project.json inválido: {}", "invalid project.json: {}", file.display()))?;
         if p["type"].is_null() && !p["dependency"].is_null() {
             return Self::from_preset(root, &p);
         }
@@ -298,14 +313,14 @@ impl Wallpaper {
             .filter_map(|(k, v)| Some((k.clone(), workshop_prop(k, v)?)))
             .collect();
         let note = (kind == Kind::Unsupported).then(|| {
-            let t = if original.is_empty() { "desconhecido" } else { &original };
-            format!("wallpapers do Workshop do tipo \"{t}\" não são suportados")
+            let t = if original.is_empty() { tr!("desconhecido", "unknown") } else { &original };
+            trf!("wallpapers do Workshop do tipo \"{t}\" não são suportados", "Workshop wallpapers of type \"{t}\" are not supported")
         });
         let w = Self { path: root.clone(), root, manifest, note, overlay: None };
         match kind {
             Kind::Video | Kind::Web => drop(w.main_file()?),
             Kind::WeScene if !["scene.pkg", "gifscene.pkg", "scene.json"].iter().any(|f| w.root.join(f).is_file()) => {
-                bail!("a cena não tem scene.pkg")
+                bail!(tr!("a cena não tem scene.pkg", "the scene has no scene.pkg"))
             }
             _ => {}
         }
@@ -320,12 +335,12 @@ impl Wallpaper {
         let Some(base) = base else {
             let mut manifest = Manifest::simple(title, Kind::Unsupported, None);
             manifest.preview = p["preview"].as_str().map(PathBuf::from);
-            let note = Some(format!("este preset precisa do item {id} do Workshop, que não está baixado"));
+            let note = Some(trf!("este preset precisa do item {id} do Workshop, que não está baixado", "this preset needs Workshop item {id}, which is not downloaded"));
             return Ok(Self { path: root.clone(), root, manifest, note, overlay: None });
         };
         let mut w = Self::load(&base)?;
         if w.overlay.is_some() {
-            bail!("preset de outro preset");
+            bail!(tr!("preset de outro preset", "preset of another preset"));
         }
         for (k, v) in p["preset"].as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
             let Some(d) = w.manifest.properties.get_mut(k) else { continue };
@@ -364,7 +379,7 @@ impl Wallpaper {
     pub fn resolve(&self, rel: &Path) -> Result<PathBuf> {
         // Um caminho de rede faria o sistema se conectar a ele só por ser consultado
         if !rel.starts_with(&self.root) && !inside(rel) {
-            bail!("caminho inválido no wallpaper: {}", rel.display());
+            bail!(trf!("caminho inválido no wallpaper: {}", "invalid path in the wallpaper: {}", rel.display()));
         }
         if let Some(o) = &self.overlay {
             if let Some(f) = dunce::canonicalize(o.join(rel)).ok().filter(|f| f.starts_with(o)) {
@@ -372,15 +387,15 @@ impl Wallpaper {
             }
         }
         let full = dunce::canonicalize(self.root.join(rel))
-            .with_context(|| format!("arquivo do wallpaper não encontrado: {}", rel.display()))?;
+            .with_context(|| trf!("arquivo do wallpaper não encontrado: {}", "wallpaper file not found: {}", rel.display()))?;
         if !full.starts_with(&self.root) {
-            bail!("caminho fora da pasta do wallpaper: {}", rel.display());
+            bail!(trf!("caminho fora da pasta do wallpaper: {}", "path outside the wallpaper folder: {}", rel.display()));
         }
         Ok(full)
     }
 
     pub fn main_file(&self) -> Result<PathBuf> {
-        let f = self.manifest.file.as_deref().context("o manifesto não define \"file\"")?;
+        let f = self.manifest.file.as_deref().context(tr!("o manifesto não define \"file\"", "the manifest does not set \"file\""))?;
         self.resolve(f)
     }
 
@@ -398,6 +413,18 @@ impl Wallpaper {
 }
 
 impl Manifest {
+    /// Troca os textos pelos da língua pedida e esquece os demais: ao editar, só ficam os que a pessoa vê.
+    fn translate(&mut self, language: &str) {
+        let Some(t) = std::mem::take(&mut self.translations).remove(language) else { return };
+        self.title = t.title.unwrap_or(std::mem::take(&mut self.title));
+        self.description = t.description.unwrap_or(std::mem::take(&mut self.description));
+        for (k, label) in t.labels {
+            if let Some(p) = self.properties.get_mut(&k) {
+                p.label = Some(label);
+            }
+        }
+    }
+
     pub fn simple(title: String, kind: Kind, file: Option<PathBuf>) -> Self {
         Self {
             title,
@@ -410,6 +437,7 @@ impl Manifest {
             buffers: vec![],
             layers: vec![],
             properties: BTreeMap::new(),
+            translations: BTreeMap::new(),
         }
     }
 }
@@ -428,7 +456,7 @@ fn clean_label(name: &str, raw: &str) -> String {
     }
     let t = out.replace("&nbsp;", " ").trim().to_string();
     match t.as_str() {
-        "ui_browse_properties_scheme_color" => "Cor do tema".into(),
+        "ui_browse_properties_scheme_color" => tr!("Cor do tema", "Theme color").into(),
         "" => name.into(),
         t if t.starts_with("ui_") => t.rsplit("properties_").next().unwrap_or(t).replace('_', " "),
         t => t.into(),
@@ -504,6 +532,19 @@ mod tests {
         let d = std::env::temp_dir().join(format!("vivaz-{}-{name}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         dunce::canonicalize(d).unwrap()
+    }
+
+    #[test]
+    fn translation_replaces_only_what_it_has() {
+        let text = "title = 'Chuva'\ndescription = 'd'\ntype = 'shader'\n[properties.a]\ntype = 'bool'\ndefault = true\nlabel = 'A'\n[properties.b]\ntype = 'bool'\ndefault = true\nlabel = 'B'\n[translations.en]\ntitle = 'Rain'\nlabels = { a = 'X', outro = 'Y' }";
+        let mut m: Manifest = toml::from_str(text).unwrap();
+        let mut pt = m.clone();
+        m.translate("en");
+        assert_eq!((m.title.as_str(), m.description.as_str()), ("Rain", "d"));
+        assert_eq!([&m.properties["a"].label, &m.properties["b"].label], [&Some("X".to_string()), &Some("B".into())]);
+        pt.translate("pt");
+        assert_eq!(pt.title, "Chuva");
+        assert!(!toml::to_string(&pt).unwrap().contains("Rain"));
     }
 
     #[test]

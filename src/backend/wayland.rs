@@ -1,6 +1,7 @@
 //! Wayland via wlr-layer-shell (Sway, Hyprland, KDE Plasma, niri, river, COSMIC...).
 
-use super::{kwin, Backend, Output};
+use crate::lang::tr;
+use super::{kwin, plasma, Backend, Output};
 use crate::{
     config::{Layer, Settings},
     gfx::egl::{Egl, Native},
@@ -164,9 +165,13 @@ struct State {
     /// Monitor sob o mouse
     hover: Option<u32>,
     layer: Layer,
+    /// Camada das configurações, usada enquanto o Plasma esconde o que está atrás dele
+    wanted: Layer,
     click_through: bool,
     /// No KDE, a posição do mouse que atravessa o wallpaper
     kwin: Option<kwin::Pointer>,
+    /// No KDE, mostra os ícones na frente do wallpaper
+    icons: Option<plasma::Desktop>,
     /// Janelas EGL a destruir fora do tratamento de eventos
     trash: Vec<Surface>,
 }
@@ -199,15 +204,18 @@ fn accept_mouse(compositor: &WlCompositor, qh: &QueueHandle<State>, wl: &WlSurfa
 
 impl Wayland {
     pub fn new(s: &Settings) -> Result<Self> {
-        let conn = Connection::connect_to_env().context("conectando ao Wayland")?;
+        let conn = Connection::connect_to_env().context(tr!("conectando ao Wayland", "connecting to Wayland"))?;
         let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
         let qh = queue.handle();
         let Ok(layer_shell) = globals.bind(&qh, 1..=4, ()) else {
-            bail!(
+            bail!(tr!(
                 "este compositor não oferece o protocolo wlr-layer-shell, necessário para desenhar \
                  atrás das janelas.\nO GNOME no Wayland não o implementa: use uma sessão X11 ou outro \
+                 compositor (KDE Plasma, Hyprland, Sway, niri, COSMIC...).",
+                "this compositor does not offer the wlr-layer-shell protocol, needed to draw \
+                 behind the windows.\nGNOME on Wayland does not implement it: use an X11 session or another \
                  compositor (KDE Plasma, Hyprland, Sway, niri, COSMIC...)."
-            );
+            ));
         };
         let mut state = State {
             compositor: globals.bind(&qh, 4..=6, ()).context("wl_compositor")?,
@@ -222,6 +230,8 @@ impl Wayland {
             layer: s.effective_layer(),
             click_through: s.click_through,
             kwin: crate::desktop::in_kde().then(kwin::Pointer::new),
+            icons: crate::desktop::in_kde().then(plasma::Desktop::new),
+            wanted: s.effective_layer(),
             trash: vec![],
             qh: qh.clone(),
         };
@@ -308,23 +318,24 @@ impl Backend for Wayland {
                         Err(wayland_client::backend::WaylandError::Io(e))
                             if e.kind() == std::io::ErrorKind::WouldBlock => {}
                         r => {
-                            r.context("a conexão com o compositor foi encerrada")?;
+                            r.context(tr!("a conexão com o compositor foi encerrada", "the connection to the compositor was closed"))?;
                         }
                     }
                 }
             }
             self.queue.dispatch_pending(&mut self.state)?;
         }
+        self.state.update_layer();
         self.cleanup();
         self.conn.flush()?;
         Ok(())
     }
 
     fn make_current(&mut self, id: u32) -> Result<()> {
-        let m = self.state.monitors.iter_mut().find(|m| m.global == id).context("monitor removido")?;
+        let m = self.state.monitors.iter_mut().find(|m| m.global == id).context(tr!("monitor removido", "monitor removed"))?;
         let size = m.pixel_size();
         let output_scale = m.scale;
-        let s = m.surface.as_mut().context("superfície fechada")?;
+        let s = m.surface.as_mut().context(tr!("superfície fechada", "surface closed"))?;
         if s.window.is_none() {
             let win = WlEglSurface::new(s.wl.id(), size[0] as i32, size[1] as i32)?;
             // SAFETY: a wl_egl_window é guardada junto da superfície EGL criada a partir dela.
@@ -352,9 +363,9 @@ impl Backend for Wayland {
     }
 
     fn present(&mut self, id: u32) -> Result<()> {
-        let m = self.state.monitors.iter_mut().find(|m| m.global == id).context("monitor removido")?;
-        let s = m.surface.as_mut().context("superfície fechada")?;
-        let (_, surface) = s.window.as_ref().context("superfície sem janela")?;
+        let m = self.state.monitors.iter_mut().find(|m| m.global == id).context(tr!("monitor removido", "monitor removed"))?;
+        let s = m.surface.as_mut().context(tr!("superfície fechada", "surface closed"))?;
+        let (_, surface) = s.window.as_ref().context(tr!("superfície sem janela", "surface has no window"))?;
         s.wl.frame(&self.state.qh, id);
         s.frame_pending = true;
         self.egl.swap(*surface)
@@ -378,22 +389,26 @@ impl Backend for Wayland {
                 }
             }
         }
-        let layer = s.effective_layer();
-        if self.state.layer != layer {
-            self.state.layer = layer;
-            for surf in self.state.monitors.iter().filter_map(|m| m.surface.as_ref()) {
-                if surf.layer.version() >= 2 {
-                    surf.layer.set_layer(layer_of(layer));
-                    surf.wl.commit();
-                }
-            }
-        }
+        self.state.wanted = s.effective_layer();
+        self.state.update_layer();
         Ok(())
+    }
+
+    fn layer(&self) -> Layer {
+        self.state.layer
+    }
+
+    fn reveal(&mut self) {
+        if let Some(i) = &self.state.icons {
+            i.check();
+        }
     }
 }
 
 impl Drop for Wayland {
     fn drop(&mut self) {
+        // O fundo do Plasma volta antes de o wallpaper sair
+        self.state.icons = None;
         for m in &mut self.state.monitors {
             self.state.trash.extend(m.surface.take());
         }
@@ -416,6 +431,22 @@ impl State {
         });
     }
 
+    /// Atrás dos ícones só quando o Plasma já deixa ver o wallpaper e não há cliques a receber.
+    fn update_layer(&mut self) {
+        let behind = self.click_through && self.icons.as_ref().is_some_and(|i| i.ready());
+        let layer = if behind { Layer::Background } else { self.wanted };
+        if self.layer == layer {
+            return;
+        }
+        self.layer = layer;
+        for surf in self.monitors.iter().filter_map(|m| m.surface.as_ref()) {
+            if surf.layer.version() >= 2 {
+                surf.layer.set_layer(layer_of(layer));
+                surf.wl.commit();
+            }
+        }
+    }
+
     fn create_surface(&mut self, global: u32) {
         let qh = &self.qh;
         let Some(m) = self.monitors.iter_mut().find(|m| m.global == global) else { return };
@@ -429,6 +460,9 @@ impl State {
         layer.set_size(0, 0);
         layer.set_exclusive_zone(-1); // ignora painéis: ocupa a tela toda
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        if let Some(i) = &self.icons {
+            i.check();
+        }
         let viewport = self.viewporter.as_ref().map(|v| v.get_viewport(&wl, qh, ()));
         let fractional = self.fractional.as_ref().map(|f| f.get_fractional_scale(&wl, qh, global));
         accept_mouse(&self.compositor, qh, &wl, !self.click_through);

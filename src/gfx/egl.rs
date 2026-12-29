@@ -1,5 +1,6 @@
 //! Contexto OpenGL ES 3 via EGL, com ou sem janela.
 
+use crate::lang::{tr, trf};
 use anyhow::{anyhow, bail, Context, Result};
 use khronos_egl as egl;
 use std::{ffi::c_void, rc::Rc};
@@ -30,7 +31,7 @@ impl Egl {
     /// # Safety
     /// O display nativo deve ser válido e viver mais que o valor devolvido.
     pub unsafe fn new(native: Native) -> Result<Rc<Self>> {
-        let api = Api::load_required().map_err(|e| anyhow!("EGL 1.5 indisponível: {e}"))?;
+        let api = Api::load_required().map_err(|e| anyhow!(trf!("EGL 1.5 indisponível: {e}", "EGL 1.5 not available: {e}")))?;
         let (platform, ptr) = match native {
             Native::Wayland(p) => (PLATFORM_WAYLAND, p),
             Native::X11(p, _) => (PLATFORM_X11, p),
@@ -59,7 +60,7 @@ impl Egl {
                 .iter()
                 .find(|c| api.get_config_attrib(display, **c, egl::RED_SIZE).ok() == Some(8)),
         };
-        let config = *config.or(configs.first()).context("nenhuma configuração EGL compatível")?;
+        let config = *config.or(configs.first()).context(tr!("nenhuma configuração EGL compatível", "no compatible EGL configuration"))?;
         let context = api
             .create_context(
                 display,
@@ -67,7 +68,7 @@ impl Egl {
                 None,
                 &[egl::CONTEXT_MAJOR_VERSION, 3, egl::CONTEXT_MINOR_VERSION, 0, egl::NONE],
             )
-            .context("OpenGL ES 3.0 não disponível")?;
+            .context(tr!("OpenGL ES 3.0 não disponível", "OpenGL ES 3.0 not available"))?;
         let this = Rc::new(Self { api, display, config, context, native });
         this.make_current(None)?;
         Ok(this)
@@ -90,7 +91,7 @@ impl Egl {
     /// `window` deve ser uma janela nativa válida da plataforma deste display.
     pub unsafe fn create_surface(&self, window: *mut c_void) -> Result<egl::Surface> {
         if matches!(self.native, Native::Headless) {
-            bail!("sem janelas no modo headless");
+            bail!(tr!("sem janelas no modo headless", "no windows in headless mode"));
         }
         self.api.create_window_surface(self.display, self.config, window, None).context("eglCreateWindowSurface")
     }

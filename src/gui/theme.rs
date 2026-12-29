@@ -1,6 +1,6 @@
 //! Temas da janela: cores, contornos e sombras.
 
-use crate::config::Theme;
+use crate::{config::Theme, lang::Pair};
 use eframe::egui::{
     self, epaint::Shadow, pos2, vec2, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin,
     Painter, Rect, Stroke, StrokeKind,
@@ -11,8 +11,8 @@ use std::sync::{
 };
 
 pub struct Palette {
-    pub name: &'static str,
-    pub about: &'static str,
+    pub name: Pair,
+    pub about: Pair,
     pub dark: bool,
     pub bg: Color32,
     pub panel: Color32,
@@ -47,8 +47,8 @@ const fn rgb(v: u32) -> Color32 {
 }
 
 const VIVAZ: Palette = Palette {
-    name: "Vivaz",
-    about: "O visual original, escuro com verde",
+    name: ["Vivaz", "Vivaz"],
+    about: ["O visual original, escuro com verde", "The original look, dark with green"],
     dark: true,
     bg: rgb(0x121419),
     panel: rgb(0x1a1d24),
@@ -73,8 +73,8 @@ const VIVAZ: Palette = Palette {
 };
 
 const RETRO: Palette = Palette {
-    name: "Retrô",
-    about: "Janelas coloridas de computador antigo",
+    name: ["Retrô", "Retro"],
+    about: ["Janelas coloridas de computador antigo", "Colorful windows from old computers"],
     dark: false,
     bg: rgb(0x12a5aa),
     panel: rgb(0xe6d0ff),
@@ -99,8 +99,8 @@ const RETRO: Palette = Palette {
 };
 
 const GRAFITE: Palette = Palette {
-    name: "Grafite",
-    about: "Cinza neutro com azul, discreto",
+    name: ["Grafite", "Graphite"],
+    about: ["Cinza neutro com azul, discreto", "Neutral gray with blue, understated"],
     bg: rgb(0x1f1f21),
     panel: rgb(0x29292c),
     header: rgb(0x29292c),
@@ -121,8 +121,8 @@ const GRAFITE: Palette = Palette {
 };
 
 const CLARO: Palette = Palette {
-    name: "Claro",
-    about: "Fundo claro, para ambientes iluminados",
+    name: ["Claro", "Light"],
+    about: ["Fundo claro, para ambientes iluminados", "Light background, for bright rooms"],
     dark: false,
     bg: rgb(0xf1f3f7),
     panel: rgb(0xffffff),
@@ -147,8 +147,8 @@ const CLARO: Palette = Palette {
 };
 
 const NOITE: Palette = Palette {
-    name: "Meia-noite",
-    about: "Azul profundo com lilás",
+    name: ["Meia-noite", "Midnight"],
+    about: ["Azul profundo com lilás", "Deep blue with lilac"],
     bg: rgb(0x0d0b1e),
     panel: rgb(0x161231),
     header: rgb(0x1c1640),
@@ -170,8 +170,8 @@ const NOITE: Palette = Palette {
 };
 
 const NEON: Palette = Palette {
-    name: "Neon",
-    about: "Preto com ciano e rosa brilhantes",
+    name: ["Neon", "Neon"],
+    about: ["Preto com ciano e rosa brilhantes", "Black with bright cyan and pink"],
     bg: rgb(0x05060a),
     panel: rgb(0x0a0d16),
     header: rgb(0x0a0d16),
@@ -419,7 +419,7 @@ mod tests {
             for (what, a, b) in pairs {
                 // 4,5 é o mínimo recomendado para textos; 3,5 basta nos secundários sobre fundos coloridos
                 let min = if what == "apagado" { 3.5 } else { 4.5 };
-                assert!(contrast(a, b) >= min, "{}: {what} {a:?} em {b:?}: {:.2}", c.name, contrast(a, b));
+                assert!(contrast(a, b) >= min, "{}: {what} {a:?} em {b:?}: {:.2}", c.name[0], contrast(a, b));
             }
         }
     }

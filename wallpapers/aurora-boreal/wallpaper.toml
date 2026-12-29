@@ -59,3 +59,16 @@ type = "bool"
 label = "Estrelas cadentes"
 default = true
 order = 7
+
+[translations.en]
+title = "Northern lights"
+description = "Aurora over the mountains, reflected on the water. The sky and the mountains follow the mouse."
+
+[translations.en.labels]
+velocidade = "Aurora speed"
+intensidade = "Aurora brightness"
+raios = "Light rays"
+ondas = "Water ripples"
+cor_base = "Lower aurora color"
+cor_topo = "Upper aurora color"
+estrelas_cadentes = "Shooting stars"

@@ -1,5 +1,6 @@
 //! Laço principal do daemon: decide o que cada monitor mostra e quando desenhar.
 
+use crate::lang::{tr, trf};
 use crate::{
     audio::{Audio, Capture},
     backend::{Backend, Output},
@@ -76,6 +77,8 @@ impl Screen {
 }
 
 pub struct Engine {
+    /// Camada em que as páginas web foram abertas
+    layer: Layer,
     // `screens` e `loader` usam o OpenGL e precisam ser soltos antes do backend.
     screens: Vec<Screen>,
     loader: Loader,
@@ -102,6 +105,7 @@ impl Engine {
         Ok(Self {
             screens: vec![],
             loader: Loader { painter: Painter::new(gl)?, egl, waker: waker.clone(), videos: VideoPool::default(), place: None },
+            layer: backend.layer(),
             backend,
             cfg,
             waker,
@@ -121,6 +125,7 @@ impl Engine {
         while !self.quit {
             let timeout = self.timeout();
             self.backend.wait(&self.waker, timeout)?;
+            self.follow_layer()?;
             self.sync_screens();
             while let Ok((req, reply)) = jobs.try_recv() {
                 let (t, what) = (Instant::now(), format!("{req:?}"));
@@ -131,6 +136,23 @@ impl Engine {
             }
             self.housekeeping();
             self.render();
+        }
+        Ok(())
+    }
+
+    /// A página web tem janela própria, que nasce na camada certa e não muda depois.
+    fn follow_layer(&mut self) -> Result<()> {
+        let layer = self.backend.layer();
+        if self.layer == layer {
+            return Ok(());
+        }
+        self.layer = layer;
+        for i in 0..self.screens.len() {
+            if self.screens[i].content.as_ref().is_some_and(|c| c.own_window().is_some()) {
+                if let Err(e) = self.assign(i, true) {
+                    log::error!("{}: {e:#}", self.screens[i].info.name);
+                }
+            }
         }
         Ok(())
     }
@@ -192,7 +214,7 @@ impl Engine {
             order: s.info.order,
             rect: s.info.rect,
             x11: self.backend.name() == "X11",
-            bottom: self.cfg.settings.effective_layer() == Layer::Bottom,
+            bottom: self.layer == Layer::Bottom,
             click_through: self.cfg.settings.click_through,
             fps: self.cfg.settings.fps,
         });
@@ -259,10 +281,11 @@ impl Engine {
                 let path = Wallpaper::load(&path)?.path;
                 if let Some(o) = &output {
                     if !self.screens.iter().any(|s| s.info.name == *o) {
-                        bail!("monitor \"{o}\" não encontrado (veja `vivaz status`)");
+                        bail!(trf!("monitor \"{o}\" não encontrado (veja `vivaz status`)", "monitor \"{o}\" not found (see `vivaz status`)"));
                     }
                 }
                 self.rotated = Instant::now();
+                self.backend.reveal();
                 // Reaplicar o mesmo wallpaper recarrega os arquivos, que podem ter sido editados
                 for s in self.screens.iter_mut().filter(|s| s.wanted.as_ref() == Some(&path)) {
                     s.wanted = None;
@@ -295,6 +318,7 @@ impl Engine {
                 let web = self.screens.iter().any(|s| s.content.as_ref().is_some_and(|c| c.own_window().is_some()));
                 let reload = settings.hwdec != old.hwdec || (web && settings.click_through != old.click_through);
                 self.cfg.settings = settings;
+                crate::lang::set(self.cfg.settings.language);
                 crate::tray::show(self.cfg.settings.tray);
                 self.backend.configure(&self.cfg.settings)?;
                 self.sync_screens();
@@ -350,12 +374,12 @@ impl Engine {
             .manifest
             .properties
             .get(&key)
-            .ok_or_else(|| anyhow!("\"{}\" não tem a propriedade \"{key}\"", w.manifest.title))?;
+            .ok_or_else(|| anyhow!(trf!("\"{}\" não tem a propriedade \"{key}\"", "\"{}\" has no property \"{key}\"", w.manifest.title)))?;
         let id = w.path.to_string_lossy().into_owned();
         let mut user: Props = self.cfg.props_for(&w.path);
         match value {
             Some(v) => {
-                let v = def.check(&v).map_err(|e| e.context(format!("propriedade \"{key}\"")))?;
+                let v = def.check(&v).map_err(|e| e.context(trf!("propriedade \"{key}\"", "property \"{key}\"")))?;
                 user.insert(key, v);
             }
             None => {
@@ -377,7 +401,7 @@ impl Engine {
         self.rotated = Instant::now();
         let items = self.cfg.playlist.items.clone();
         if items.is_empty() {
-            bail!("a playlist está vazia");
+            bail!(tr!("a playlist está vazia", "the playlist is empty"));
         }
         let current = items.iter().position(|p| Some(p) == self.cfg.wallpaper.as_ref());
         let mut last = Ok(());

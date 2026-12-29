@@ -1,5 +1,6 @@
 //! Decodificador do formato `.tex`.
 
+use crate::lang::{tr, trf};
 use crate::gfx::PixelFormat;
 use anyhow::{bail, Context, Result};
 
@@ -65,7 +66,7 @@ struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
         if n > self.0.len() {
-            bail!("textura truncada");
+            bail!(tr!("textura truncada", "truncated texture"));
         }
         let (a, b) = self.0.split_at(n);
         self.0 = b;
@@ -78,7 +79,7 @@ impl<'a> Reader<'a> {
         Ok(f32::from_bits(self.i32()? as u32))
     }
     fn cstr(&mut self) -> Result<String> {
-        let n = self.0.iter().position(|b| *b == 0).context("textura truncada")?;
+        let n = self.0.iter().position(|b| *b == 0).context(tr!("textura truncada", "truncated texture"))?;
         let s = String::from_utf8_lossy(self.take(n)?).into_owned();
         self.take(1)?;
         Ok(s)
@@ -113,7 +114,7 @@ impl Patch<'_> {
         let [x, y, w, h] = self.rect;
         let (iw, ih) = (img.width as usize, img.height as usize);
         if w == 0 || h == 0 || x.saturating_add(w) > iw || y.saturating_add(h) > ih {
-            bail!("recorte fora da imagem");
+            bail!(tr!("recorte fora da imagem", "crop outside the image"));
         }
         let blocks = w.div_ceil(4) * h.div_ceil(4);
         let plain = match format {
@@ -126,7 +127,7 @@ impl Patch<'_> {
         let px = if self.data.len() == plain {
             unpack(format, self.data, w, h)?
         } else {
-            let raw = lz4_flex::block::decompress(self.data, plain).context("recorte inválido")?;
+            let raw = lz4_flex::block::decompress(self.data, plain).context(tr!("recorte inválido", "invalid crop"))?;
             unpack(format, &raw, w, h)?
         };
         for row in 0..h {
@@ -147,16 +148,16 @@ const MAX_SIDE: i32 = 16384;
 pub fn decode(data: &[u8], native: bool) -> Result<Tex> {
     let mut r = Reader(data);
     if !r.cstr()?.starts_with("TEXV") || !r.cstr()?.starts_with("TEXI") {
-        bail!("não é uma textura do Wallpaper Engine");
+        bail!(tr!("não é uma textura do Wallpaper Engine", "not a Wallpaper Engine texture"));
     }
     let (format, flags) = (r.i32()?, r.i32()?);
     let dims = [r.i32()?, r.i32()?, r.i32()?, r.i32()?];
     if dims.iter().any(|d| !(1..=MAX_SIDE).contains(d)) {
-        bail!("dimensões inválidas: {dims:?}");
+        bail!(trf!("dimensões inválidas: {dims:?}", "invalid dimensions: {dims:?}"));
     }
     r.i32()?;
     let container = r.cstr()?;
-    let version: u32 = container.trim_start_matches("TEXB").parse().context("contêiner desconhecido")?;
+    let version: u32 = container.trim_start_matches("TEXB").parse().context(tr!("contêiner desconhecido", "unknown container"))?;
     let count = r.i32()?;
     let encoded = version >= 3 && r.i32()? != -1;
     let versions = if version >= 4 { r.i32()?.clamp(0, 4096) } else { 0 };
@@ -196,14 +197,14 @@ pub fn decode(data: &[u8], native: bool) -> Result<Tex> {
                 continue; // os níveis menores são refeitos na GPU
             }
             if !(1..=MAX_SIDE).contains(&w) || !(1..=MAX_SIDE).contains(&h) {
-                bail!("dimensões inválidas");
+                bail!(tr!("dimensões inválidas", "invalid dimensions"));
             }
             let unpacked;
             let raw = if lz4 {
                 if !(0..=1 << 30).contains(&plain) {
-                    bail!("tamanho inválido");
+                    bail!(tr!("tamanho inválido", "invalid size"));
                 }
-                unpacked = lz4_flex::block::decompress(raw, plain as usize).context("LZ4 inválido")?;
+                unpacked = lz4_flex::block::decompress(raw, plain as usize).context(tr!("LZ4 inválido", "invalid LZ4"))?;
                 &unpacked[..]
             } else {
                 raw
@@ -234,10 +235,10 @@ pub fn decode(data: &[u8], native: bool) -> Result<Tex> {
                     7 => (PixelFormat::Bc1, blocks(w, h) * 8),
                     6 => (PixelFormat::Bc2, blocks(w, h) * 16),
                     4 => (PixelFormat::Bc3, blocks(w, h) * 16),
-                    f => bail!("formato de textura {f} não suportado"),
+                    f => bail!(trf!("formato de textura {f} não suportado", "texture format {f} not supported")),
                 };
                 if raw.len() < need {
-                    bail!("dados insuficientes");
+                    bail!(tr!("dados insuficientes", "not enough data"));
                 }
                 Image { width: w as u32, height: h as u32, format: pixel, data: raw[..need].to_vec(), mips: vec![] }
             } else {
@@ -254,7 +255,7 @@ pub fn decode(data: &[u8], native: bool) -> Result<Tex> {
         frames(&mut r, &mut t)?;
     }
     if t.images.is_empty() && t.video.is_none() {
-        bail!("textura sem imagens");
+        bail!(tr!("textura sem imagens", "texture has no images"));
     }
     Ok(t)
 }
@@ -288,7 +289,7 @@ fn frames(r: &mut Reader, t: &mut Tex) -> Result<()> {
 }
 
 fn unpack(format: i32, raw: &[u8], w: usize, h: usize) -> Result<Vec<u8>> {
-    let need = |n: usize| if raw.len() < n { bail!("dados insuficientes") } else { Ok(&raw[..n]) };
+    let need = |n: usize| if raw.len() < n { bail!(tr!("dados insuficientes", "not enough data")) } else { Ok(&raw[..n]) };
     let blocks = w.div_ceil(4) * h.div_ceil(4);
     Ok(match format {
         0 => need(w * h * 4)?.to_vec(),
@@ -297,7 +298,7 @@ fn unpack(format: i32, raw: &[u8], w: usize, h: usize) -> Result<Vec<u8>> {
         7 => dxt(need(blocks * 8)?, w, h, 1),
         6 => dxt(need(blocks * 16)?, w, h, 3),
         4 => dxt(need(blocks * 16)?, w, h, 5),
-        f => bail!("formato de textura {f} não suportado"),
+        f => bail!(trf!("formato de textura {f} não suportado", "texture format {f} not supported")),
     })
 }
 

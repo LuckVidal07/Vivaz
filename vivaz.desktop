@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Vivaz
-Comment=Papéis de parede animados e interativos
+Comment=Animated and interactive wallpapers
+Comment[pt]=Papéis de parede animados e interativos
 Exec=vivaz
 Icon=vivaz
 Categories=Utility;Settings;

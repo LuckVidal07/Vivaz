@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Description": "Shows the icons over the Vivaz wallpaper",
+        "Description[pt_BR]": "Mostra os ícones sobre o wallpaper do Vivaz",
+        "Icon": "vivaz",
+        "Id": "io.github.vivaz.wallpaper",
+        "License": "MIT",
+        "Name": "Vivaz"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

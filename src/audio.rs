@@ -1,5 +1,9 @@
 //! Captura do som do sistema (PulseAudio ou PipeWire no Linux, WASAPI no Windows) e cálculo do espectro.
 
+#[cfg(windows)]
+use crate::lang::tr;
+#[cfg(unix)]
+use crate::lang::trf;
 use anyhow::Result;
 use std::{
     sync::{
@@ -141,14 +145,14 @@ mod pulse {
                 &mut err,
             );
             if pa.is_null() {
-                anyhow::bail!("não foi possível conectar: {}", pa_error(err));
+                anyhow::bail!(trf!("não foi possível conectar: {}", "could not connect: {}", pa_error(err)));
             }
             let mut analyzer = Analyzer::new();
             let mut chunk = [0f32; HOP];
             let mut result = Ok(());
             while !stop.load(Ordering::Relaxed) {
                 if read(pa, chunk.as_mut_ptr().cast(), HOP * 4, &mut err) < 0 {
-                    result = Err(anyhow::anyhow!("leitura interrompida: {}", pa_error(err)));
+                    result = Err(anyhow::anyhow!(trf!("leitura interrompida: {}", "reading stopped: {}", pa_error(err))));
                     break;
                 }
                 let audio = analyzer.push(&chunk);
@@ -182,10 +186,10 @@ mod wasapi {
 
     /// No WASAPI, abrir a saída padrão como entrada captura o que está tocando.
     pub fn record(shared: &Mutex<Shared>, stop: &AtomicBool) -> Result<()> {
-        let device = cpal::default_host().default_output_device().context("nenhuma saída de som")?;
+        let device = cpal::default_host().default_output_device().context(tr!("nenhuma saída de som", "no sound output"))?;
         let config = device.default_output_config()?;
         if config.sample_format() != cpal::SampleFormat::F32 {
-            bail!("formato de áudio não suportado");
+            bail!(tr!("formato de áudio não suportado", "unsupported audio format"));
         }
         let channels = config.channels().max(1) as usize;
         let (tx, rx) = channel::<Vec<f32>>();
@@ -204,7 +208,7 @@ mod wasapi {
         let mut pending: Vec<f32> = vec![];
         while !stop.load(Ordering::Relaxed) {
             match rx.recv_timeout(Duration::from_millis(200)) {
-                Ok(d) if d.is_empty() => bail!("a saída de som mudou"),
+                Ok(d) if d.is_empty() => bail!(tr!("a saída de som mudou", "the sound output changed")),
                 Ok(d) => pending.extend(d),
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(e) => return Err(e.into()),

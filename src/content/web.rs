@@ -4,6 +4,7 @@
 //! uma página pesada ou com falha não derruba os outros monitores. Ela só enxerga a pasta do
 //! wallpaper, por um esquema de URL próprio, e nunca os demais arquivos do usuário.
 
+use crate::lang::{tr, trf};
 use super::{we::export_props, Content, Frame};
 use crate::{
     audio::Audio,
@@ -85,7 +86,7 @@ fn page_props(w: &Wallpaper, p: &Props) -> Value {
 
 impl Web {
     pub fn new(w: &Wallpaper, props: &Props, place: Option<&Place>) -> Result<Self> {
-        let place = place.context("wallpapers web não podem ser renderizados para arquivo")?.clone();
+        let place = place.context(tr!("wallpapers web não podem ser renderizados para arquivo", "web wallpapers cannot be rendered to a file"))?.clone();
         let file = w.main_file()?;
         let rel = file.strip_prefix(&w.root)?.to_string_lossy().into_owned();
         host::check(&place)?;
@@ -98,7 +99,7 @@ impl Web {
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()?;
-        let mut stdin = child.stdin.take().context("processo da página sem entrada")?;
+        let mut stdin = child.stdin.take().context(tr!("processo da página sem entrada", "page process has no input"))?;
         let (out, rx) = sync_channel::<String>(16);
         std::thread::spawn(move || {
             for line in rx {
@@ -179,7 +180,7 @@ impl Content for Web {
         let status = self.child.try_wait().ok()??;
         self.failed = true;
         self.out = None;
-        Some(format!("a página web encerrou ({status}); veja {}", crate::ipc::log_path().display()))
+        Some(trf!("a página web encerrou ({status}); veja {}", "the web page quit ({status}); see {}", crate::ipc::log_path().display()))
     }
 }
 

@@ -1,42 +1,46 @@
 # <img src="icones/vivaz-64.png" width="40" align="top" alt=""> Vivaz
 
-Papéis de parede animados e interativos para Linux e Windows, em Rust, no espírito do Wallpaper Engine.
+**English** · [Português](README.pt-BR.md)
 
-![Vagalumes, um dos exemplos incluídos](evidencias/capturas/vagalumes.png)
+Animated and interactive wallpapers for Linux and Windows, written in Rust, in the spirit of Wallpaper Engine.
 
-> Projeto independente, sem ligação com a Valve nem com os autores do Wallpaper Engine. Nenhum wallpaper da Oficina e
-> nenhum arquivo do Wallpaper Engine faz parte deste repositório.
+![Fireflies, one of the bundled examples](evidencias/capturas/vagalumes.png)
 
-- **Vídeos e GIFs** via libmpv, com decodificação por hardware quando disponível
-- **Shaders GLSL** compatíveis com o formato do Shadertoy (`mainImage`), incluindo buffers
-- **Aparência** à escolha: seis temas para a janela (entre eles um retrô) e seis ícones para o aplicativo
-- **Cenas** em camadas: paralaxe com o mouse, partículas, shaders e relógio
-- **Reação ao som** do sistema (PulseAudio ou PipeWire no Linux, WASAPI no Windows)
-- **Vários monitores**, cada um com seu wallpaper, e playlist com troca automática
-- **Economia**: pausa com aplicativo em tela cheia, na bateria ou quando nada está visível (janela maximizada, no Windows, no X11 e no KDE)
-- **Workshop da Steam**: encontra sozinho os itens baixados e reproduz vídeos, boa parte das cenas (`scene.pkg`) e páginas web
-- **Bandeja do sistema**: próximo, aleatório ou escolha direta do papel de parede, pausa e som, sem abrir a janela (Windows e, no Linux, barras com StatusNotifierItem)
-- **Editor visual** para criar cenas com camadas, efeitos, máscaras pintadas à mão e propriedades ajustáveis
+> Independent project, not affiliated with Valve or the authors of Wallpaper Engine. This repository contains no Workshop
+> wallpapers and no Wallpaper Engine files.
 
-## Onde funciona
+- **Videos and GIFs** through libmpv, with hardware decoding when available
+- **GLSL shaders** compatible with the Shadertoy format (`mainImage`), buffers included
+- **Appearance** of your choice: six window themes (a retro one among them) and six app icons
+- **Layered scenes**: mouse parallax, particles, shaders and a clock
+- **Reacts to system sound** (PulseAudio or PipeWire on Linux, WASAPI on Windows)
+- **Multiple monitors**, each with its own wallpaper, and playlists that change on a timer
+- **Saves resources**: pauses while an app is fullscreen, on battery or when nothing is visible (maximized window, on Windows, X11 and KDE)
+- **Steam Workshop**: finds your downloaded items by itself and plays videos, most scenes (`scene.pkg`) and web pages
+- **System tray**: next, random or a specific wallpaper, pause and sound, without opening the window (Windows and, on Linux, bars with StatusNotifierItem)
+- **English and Portuguese**, following the system language or your choice in *Settings → Language*
+- **Visual editor** for scenes with layers, effects, hand-painted masks and adjustable properties
 
-| Ambiente | Situação |
+## Where it works
+
+| Environment | Status |
 | --- | --- |
-| Sway | Testado (sessão virtual, renderização por software) |
-| X11 com Openbox | Testado (sessão virtual, renderização por software) |
-| Hyprland, niri, river, COSMIC, KDE Plasma (Wayland) | Oferecem `wlr-layer-shell`; ainda não testados |
-| Windows 11 | Testado com GPU AMD e um monitor, inclusive wallpapers web |
-| GNOME no Wayland | **Não funciona**: o GNOME não implementa `wlr-layer-shell` |
+| KDE Plasma 6 (Wayland) | Tested with an AMD GPU and one monitor. To keep the desktop icons visible, Vivaz switches the Plasma wallpaper to an empty one while it runs and restores yours on `vivaz quit` |
+| Sway | Tested (virtual session, software rendering) |
+| X11 with Openbox | Tested (virtual session, software rendering) |
+| Hyprland, niri, river, COSMIC | They offer `wlr-layer-shell`; not tested yet |
+| Windows 11 | Tested with an AMD GPU and one monitor, web wallpapers included |
+| GNOME on Wayland | **Does not work**: GNOME does not implement `wlr-layer-shell` |
 
-Em ambientes que desenham ícones na área de trabalho, o wallpaper pode ficar na frente ou atrás deles.
-Se não aparecer, experimente a opção correspondente em *Ajustes → Imagem*.
+On desktops that draw icons, the wallpaper may end up in front of or behind them.
+If it does not show up, try the matching option in *Settings → Image*.
 
-## Instalar
+## Install
 
-Os programas prontos para Windows, Arch/CachyOS e outras distribuições estão em
-[Releases](https://github.com/LuckVidal07/Vivaz/releases). Para compilar por conta própria:
+Ready-to-use builds for Windows, Arch/CachyOS and other distributions are in
+[Releases](https://github.com/LuckVidal07/Vivaz/releases). To build it yourself:
 
-Requer Rust 1.89 ou mais novo e um compilador C. Não são necessários pacotes `-dev`.
+You need Rust 1.89 or newer and a C compiler. No `-dev` packages are required.
 
 ```sh
 cargo build --release
@@ -44,36 +48,40 @@ install -Dm755 target/release/vivaz ~/.local/bin/vivaz
 install -Dm644 vivaz.desktop ~/.local/share/applications/vivaz.desktop
 ```
 
-No Arch e no CachyOS, `ferramentas/pacote-arch.py` monta um pacote para `pacman -U`, que traz as dependências.
+On Arch and CachyOS, `ferramentas/pacote-arch.py` builds a package for `pacman -U`, which pulls in the dependencies.
 
-Bibliotecas usadas em tempo de execução:
+Libraries used at run time:
 
-| Para | Debian/Ubuntu | Fedora | Arch |
+| For | Debian/Ubuntu | Fedora | Arch |
 | --- | --- | --- | --- |
-| Vídeos e sons | `libmpv2` | `mpv-libs` | `mpv` |
-| Wallpapers web | `libwebkit2gtk-4.1-0` e `libgtk-layer-shell0` | `webkit2gtk4.1` e `gtk-layer-shell` | `webkit2gtk-4.1` e `gtk-layer-shell` |
-| Reação ao som | `libpulse0` | `pulseaudio-libs` | `libpulse` |
-| Interface no X11 | `libxkbcommon-x11-0` | `libxkbcommon-x11` | `libxkbcommon-x11` |
+| Videos and sounds | `libmpv2` | `mpv-libs` | `mpv` |
+| Web wallpapers | `libwebkit2gtk-4.1-0` and `libgtk-layer-shell0` | `webkit2gtk4.1` and `gtk-layer-shell` | `webkit2gtk-4.1` and `gtk-layer-shell` |
+| Reacting to sound | `libpulse0` | `pulseaudio-libs` | `libpulse` |
+| The window on X11 | `libxkbcommon-x11-0` | `libxkbcommon-x11` | `libxkbcommon-x11` |
 
-No Windows, o executável é gerado com `cargo build --release --target x86_64-pc-windows-gnu`; para vídeos e sons, ponha `libmpv-2.dll` ao lado dele. A `WebView2Loader.dll`, gerada na compilação, também precisa ir junto.
+For Windows, build with `cargo build --release --target x86_64-pc-windows-gnu`; for videos and sounds, put `libmpv-2.dll` next to the executable. `WebView2Loader.dll`, produced by the build, has to go along with it too.
 
-Para compilar só o motor e a linha de comando: `cargo build --release --no-default-features`.
+To build only the engine and the command line: `cargo build --release --no-default-features`.
 
-## Usar
+## Use
 
 ```sh
-vivaz                              # interface gráfica
-vivaz list                         # biblioteca
-vivaz set aurora                   # em todos os monitores
-vivaz set ~/Vídeos/mar.mp4 -o DP-1 # em um só
+vivaz                              # graphical interface
+vivaz list                         # library
+vivaz set aurora                   # on every monitor
+vivaz set ~/Videos/sea.mp4 -o DP-1 # on a single one
 vivaz prop aurora velocidade=0.5 cor_topo=#ff40a0
 vivaz playlist aurora vagalumes --interval 15
 vivaz config --fps 30 --render-scale 0.5
+vivaz config --language en         # auto, pt or en
 vivaz status
 ```
 
-`vivaz set` inicia o daemon se for preciso. Para iniciar com a sessão use `vivaz autostart on`
-ou, em compositores que não leem `~/.config/autostart`:
+The bundled wallpapers have Portuguese folder and property names (`velocidade` is speed, `cor_topo` is the top color);
+`vivaz prop NAME` lists them. In the window they appear in your language.
+
+`vivaz set` starts the daemon if needed. To start it when you log in, use `vivaz autostart on` or, on compositors
+that do not read `~/.config/autostart`:
 
 ```
 exec vivaz daemon        # Sway
@@ -81,120 +89,133 @@ exec-once = vivaz daemon # Hyprland
 spawn-at-startup "vivaz" "daemon"  // niri
 ```
 
-Configuração em `~/.config/vivaz/config.toml` (após editar à mão, `vivaz reload`).
-Problemas: veja `~/.cache/vivaz/daemon.log`, ou rode `RUST_LOG=vivaz=debug vivaz daemon`.
+The configuration is in `~/.config/vivaz/config.toml` (run `vivaz reload` after editing it by hand).
+If something goes wrong, look at `~/.cache/vivaz/daemon.log` or run `RUST_LOG=vivaz=debug vivaz daemon`.
+Log messages are partly in Portuguese.
 
-## Wallpapers do Wallpaper Engine
+## Wallpaper Engine wallpapers
 
-Os itens baixados pela Steam aparecem na Biblioteca, mesmo com a janela já aberta. *Oficina da Steam* abre a busca no cliente
-da Steam, onde se assinam novos itens; o Vivaz não baixa nada por conta própria. Se eles estiverem em outra pasta, use *Adicionar pasta…*
-com a pasta `431960`.
+Items downloaded by Steam show up in the Library, even while the window is open. *Steam Workshop* opens the search in the
+Steam client, where you subscribe to new items; Vivaz does not download anything on its own. If they are in another folder,
+use *Add folder…* with the `431960` folder.
 
-O formato das cenas não é documentado; a compatibilidade foi obtida observando os arquivos instalados e comparando o
-resultado com o original. O que funciona: camadas, efeitos com máscaras, partículas, esqueletos, textos,
-scripts, sons, vídeos em texturas, paralaxe, propriedades do usuário e reação ao áudio. Para testar os seus itens e
-gerar um relatório:
+The scene format is not documented; compatibility comes from observing installed files and comparing the result with the
+original. What works: layers, effects with masks, particles, skeletons, text, scripts, sounds, videos in textures,
+parallax, user properties and audio reaction. To test your own items and get a report:
 
 ```sh
 ferramentas/compatibilidade.sh ~/.local/share/Steam/steamapps/workshop/content/431960 evidencias
 ```
 
-Para assinar e baixar itens da Oficina é preciso ter o Wallpaper Engine na Steam. Ele não precisa estar aberto.
+Subscribing to and downloading Workshop items requires owning Wallpaper Engine on Steam. It does not need to be running.
 
-Alguns efeitos usam texturas e funções da pasta `assets` do Wallpaper Engine. Ela é localizada sozinha se o
-programa estiver instalado pela Steam (via Proton); sem ela, o Vivaz usa substitutos próprios para as mais comuns.
+Some effects use textures and functions from Wallpaper Engine's `assets` folder. It is found automatically if the program
+is installed through Steam (via Proton); without it, Vivaz uses its own replacements for the most common ones.
 
-Presets, texturas trocadas pelo usuário, camadas criadas por script e dados da música tocando também funcionam.
-Não funcionam: itens do tipo *application*, cenas 3D com modelos, tremor de câmera e sombras.
+Presets, textures replaced by the user, layers created by scripts and now-playing data also work.
+What does not work: *application* items, 3D scenes with models, camera shake and shadows.
 
-Páginas web rodam num processo separado e só leem a pasta do próprio wallpaper, mas têm acesso à internet.
+Web pages run in a separate process and can only read the wallpaper's own folder, but they do have internet access.
 
-## Criar wallpapers
+## Create wallpapers
 
-Na aba **Criar**, dê um nome e adicione camadas pelo menu ou arrastando arquivos para a janela. Arraste no
-canvas para mover, use *Pintar máscara* para limitar um efeito a uma região e *ligar* para que um campo seja
-controlado por uma propriedade, que aparecerá na Biblioteca. Uma *camada de ajuste* aplica efeitos a tudo o
-que está abaixo dela. O resultado é uma pasta comum em `~/.local/share/vivaz/wallpapers`, que pode ser
-copiada para outra pessoa. O restante desta seção descreve o formato, para quem prefere editar à mão.
+In the **Create** tab, pick a name and add layers from the menu or by dragging files into the window. Drag on the canvas
+to move things, use *Paint mask* to limit an effect to an area and *link* to have a field controlled by a property, which
+will then appear in the Library. An *adjustment layer* applies effects to everything below it. The result is a regular
+folder in `~/.local/share/vivaz/wallpapers` that you can copy to someone else. The rest of this section describes the
+format, for those who prefer editing by hand.
 
-Coloque uma pasta com `wallpaper.toml` em `~/.local/share/vivaz/wallpapers`. Um arquivo
-`.mp4`, `.png` ou `.glsl` avulso também serve. Os exemplos em [`wallpapers/`](wallpapers) são um bom começo.
+Put a folder with a `wallpaper.toml` in `~/.local/share/vivaz/wallpapers`. A single `.mp4`, `.png` or `.glsl` file works
+too. The examples in [`wallpapers/`](wallpapers) are a good starting point.
 
 ### Shader
 
 ```toml
-title = "Meu shader"
+title = "My shader"
 type = "shader"
 file = "main.glsl"
-channels = ["textura.png", "audio", "buffer:0"]   # iChannel0, 1 e 2
+channels = ["texture.png", "audio", "buffer:0"]   # iChannel0, 1 and 2
 
-[[buffers]]                                       # opcional; lê o quadro anterior
+[[buffers]]                                       # optional; reads the previous frame
 file = "buffer.glsl"
 channels = ["buffer:0"]
 
-[properties.velocidade]                           # vira `uniform float velocidade`
-type = "float"                                    # float, bool ou color
-label = "Velocidade"
+[properties.speed]                                # becomes `uniform float speed`
+type = "float"                                    # float, bool or color
+label = "Speed"
 default = 1.0
 min = 0.0
 max = 3.0
 ```
 
-Uniforms do Shadertoy (`iTime`, `iResolution`, `iMouse`, `iDate`...) e mais: `iAudio`
-(textura com espectro em y=0.25 e onda em y=0.75), `iBass`, `iMid`, `iTreble` e `iVolume`, de 0 a 1.
-
-### Cena
-
-Camadas desenhadas em ordem. Textos `"$nome"` recebem o valor da propriedade.
+To offer the texts in Portuguese as well (optional, for any kind of wallpaper):
 
 ```toml
-title = "Minha cena"
+[translations.pt]
+title = "Meu shader"
+description = "..."
+
+[translations.pt.labels]                          # property labels
+speed = "Velocidade"
+```
+
+You get the Shadertoy uniforms (`iTime`, `iResolution`, `iMouse`, `iDate`...) plus `iAudio` (a texture with the spectrum
+at y=0.25 and the waveform at y=0.75), `iBass`, `iMid`, `iTreble` and `iVolume`, from 0 to 1.
+
+### Scene
+
+Layers are drawn in order. Strings like `"$name"` take the value of that property.
+
+```toml
+title = "My scene"
 type = "scene"
 
 [[layers]]
-type = "image"          # image, particles, shader, clock ou adjust
-file = "fundo.png"
+type = "image"          # image, particles, shader, clock or adjust
+file = "background.png"
 parallax = 0.3
 
 [[layers]]
 type = "particles"
 count = 200
 color = "#ffffff"
-velocity = [0.0, 0.05]  # alturas de tela por segundo
+velocity = [0.0, 0.05]  # screen heights per second
 size = [0.004, 0.01]
 ```
 
-Comuns a todas: `parallax`, `opacity`, `blend` (`normal`/`add`), `visible`, `bass_scale`.
-Imagens: `height`, `position`, `color`, `scroll`, `sway`, `bob`, `spin`.
-Partículas: `sprite`, `area`, `spread`, `turbulence`, `life`, `twinkle`, `stretch`.
-Relógio: `format`, `font`, `height`, `position`, `color`.
+Common to all: `parallax`, `opacity`, `blend` (`normal`/`add`), `visible`, `bass_scale`.
+Images: `height`, `position`, `color`, `scroll`, `sway`, `bob`, `spin`.
+Particles: `sprite`, `area`, `spread`, `turbulence`, `life`, `twinkle`, `stretch`.
+Clock: `format`, `font`, `height`, `position`, `color`.
 
-Imagens e camadas `adjust` aceitam efeitos:
+Images and `adjust` layers accept effects. Their names and parameters are in Portuguese:
 
 ```toml
 [[layers.effects]]
-type = "ondas"          # a lista completa está em src/content/effects.rs
-forca = 0.3
-mask = "mascara.png"    # opcional; branco = efeito total
+type = "ondas"          # waves; the full list is in src/content/effects.rs
+forca = 0.3             # strength
+mask = "mask.png"       # optional; white = full effect
 ```
 
-`vivaz render PASTA -o teste.png --time 5` gera um quadro sem abrir janela, útil ao desenvolver.
+`vivaz render FOLDER -o test.png --time 5` renders a frame without opening a window, handy while developing.
 
-## Código
+## Code
 
-`engine.rs` é o laço principal; `backend/` cria as superfícies (Wayland, X11 e Windows); `content/` desenha cada
-tipo de wallpaper (`content/we/` são as cenas do Wallpaper Engine); `gui/` traz a biblioteca e o editor; `gfx/` é a camada OpenGL; `tray/` é o ícone na bandeja; `ipc.rs` liga CLI e interface ao daemon.
+`engine.rs` is the main loop; `backend/` creates the surfaces (Wayland, X11 and Windows); `content/` draws each kind of
+wallpaper (`content/we/` handles Wallpaper Engine scenes); `gui/` holds the library and the editor; `gfx/` is the OpenGL
+layer; `tray/` is the tray icon; `ipc.rs` connects the CLI and the window to the daemon. Interface texts are written in
+both languages side by side, with the `tr!` macros from `lang.rs`. Code comments are in Portuguese.
 
-## Consumo
+## Resource use
 
-- Cenas e páginas web seguem o limite de quadros dos Ajustes. Na primeira execução ele vem do Wallpaper Engine, se estiver instalado; senão, é 30. Vídeos usam a taxa do próprio arquivo.
-- Com o papel de parede coberto (janela maximizada ou tela cheia), a tela bloqueada ou o monitor desligado, param o desenho, os vídeos, o som e a captura de áudio.
-- Camadas fora da tela ou transparentes não são processadas.
-- Suavização de bordas (MSAA) x2, x4 ou x8, como no Wallpaper Engine: `vivaz config --msaa 4`. Só é usada nas cenas com bordas inclinadas ou malhas; as cenas do próprio editor do Vivaz ainda não a usam.
+- Scenes and web pages follow the frame rate limit in Settings. On the first run it comes from Wallpaper Engine, if installed; otherwise it is 30. Videos use the frame rate of the file.
+- While the wallpaper is covered (maximized or fullscreen window), the screen is locked or the monitor is off, drawing, videos, sound and audio capture all stop.
+- Layers that are off-screen or transparent are not processed.
+- Anti-aliasing (MSAA) x2, x4 or x8, as in Wallpaper Engine: `vivaz config --msaa 4`. It is only used in scenes with slanted edges or meshes; scenes made with Vivaz's own editor do not use it yet.
 
-Medições comparando com o Wallpaper Engine num PC com Windows estão em [`evidencias/benchmark`](evidencias/benchmark/benchmark.md).
+Measurements against Wallpaper Engine on a Windows PC are in [`evidencias/benchmark`](evidencias/benchmark/benchmark.md) (in Portuguese).
 
-## Licença
+## License
 
-O código do Vivaz usa a licença [MIT](LICENSE). A libmpv não faz parte do repositório; algumas compilações dela são GPL, o que traz
-obrigações a quem as distribuir junto. Wallpaper Engine e Steam são marcas de seus donos.
+The Vivaz code is under the [MIT](LICENSE) license. libmpv is not part of this repository; some of its builds are GPL, which
+puts obligations on whoever distributes them together. Wallpaper Engine and Steam are trademarks of their owners.

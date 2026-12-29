@@ -23,3 +23,12 @@ default = "#2f7bff"
 type = "color"
 label = "Fundo"
 default = "#0e1016"
+
+[translations.en]
+title = "Ink"
+description = "Fluid ink. Move the mouse to push the color around."
+
+[translations.en.labels]
+cor_a = "First color"
+cor_b = "Second color"
+fundo = "Background"

@@ -80,3 +80,13 @@ twinkle = 0.85
 size = [0.010, 0.026]
 life = [5.0, 12.0]
 parallax = 0.8
+
+[translations.en]
+title = "Fireflies"
+description = "A layered forest at dusk, with parallax, fireflies and a clock."
+
+[translations.en.labels]
+relogio = "Show clock"
+quantidade = "Number of fireflies"
+cor = "Firefly color"
+paralaxe = "Foreground parallax"

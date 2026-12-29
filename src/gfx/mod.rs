@@ -8,6 +8,7 @@ pub mod egl;
 #[path = "wgl.rs"]
 pub mod egl;
 
+use crate::lang::{tr, trf};
 use anyhow::{bail, Context, Result};
 use glow::HasContext;
 use std::{cell::RefCell, collections::HashMap, path::Path, rc::Rc};
@@ -97,7 +98,7 @@ impl Texture {
 
     /// Envia pixels no formato em que já estão. Formatos compactados trazem os próprios níveis menores.
     pub fn from_levels(gl: &Gl, format: PixelFormat, levels: &[(u32, u32, &[u8])]) -> Result<Self> {
-        let Some(&(width, height, _)) = levels.first() else { bail!("textura vazia") };
+        let Some(&(width, height, _)) = levels.first() else { bail!(tr!("textura vazia", "empty texture")) };
         // SAFETY: contexto atual; o tamanho de cada nível foi conferido na leitura do arquivo.
         unsafe {
             let id = gl.create_texture().map_err(anyhow::Error::msg)?;
@@ -179,7 +180,7 @@ impl Texture {
         let img = image::ImageReader::open(path)?
             .with_guessed_format()?
             .decode()
-            .with_context(|| format!("decodificando {}", path.display()))?;
+            .with_context(|| trf!("decodificando {}", "decoding {}", path.display()))?;
         let max = unsafe { gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE) } as u32;
         let img = if img.width() > max || img.height() > max {
             img.resize(max, max, image::imageops::FilterType::Triangle)
@@ -249,7 +250,7 @@ impl Multisampled {
             gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::RENDERBUFFER, Some(buffer));
             let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
             if status != glow::FRAMEBUFFER_COMPLETE {
-                bail!("framebuffer incompleto (0x{status:x})");
+                bail!(trf!("framebuffer incompleto (0x{status:x})", "incomplete framebuffer (0x{status:x})"));
             }
             Ok(this)
         }
@@ -301,7 +302,7 @@ impl Target {
             );
             let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
             if status != glow::FRAMEBUFFER_COMPLETE {
-                bail!("framebuffer incompleto (0x{status:x})");
+                bail!(trf!("framebuffer incompleto (0x{status:x})", "incomplete framebuffer (0x{status:x})"));
             }
             gl.disable(glow::SCISSOR_TEST);
             gl.clear_color(0.0, 0.0, 0.0, 0.0);
@@ -364,12 +365,12 @@ impl Program {
                 gl.attach_shader(id, s);
                 gl.delete_shader(s); // liberado junto com o programa
                 if !ok {
-                    bail!("erro ao compilar o shader:\n{}", log.trim());
+                    bail!(trf!("erro ao compilar o shader:\n{}", "shader failed to compile:\n{}", log.trim()));
                 }
             }
             gl.link_program(id);
             if !gl.get_program_link_status(id) {
-                bail!("erro ao ligar o shader:\n{}", gl.get_program_info_log(id).trim());
+                bail!(trf!("erro ao ligar o shader:\n{}", "shader failed to link:\n{}", gl.get_program_info_log(id).trim()));
             }
             Ok(this)
         }

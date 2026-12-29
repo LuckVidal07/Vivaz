@@ -1,6 +1,7 @@
 //! Vídeo e GIF via libmpv, com decodificação por hardware quando disponível.
 //! Um mesmo arquivo em vários monitores é decodificado uma única vez.
 
+use crate::lang::{tr, trf};
 use super::{Content, Frame};
 use crate::{
     config::{Props, Settings},
@@ -97,16 +98,16 @@ struct EndFile {
 #[cfg(unix)]
 unsafe fn open_mpv() -> Result<Library> {
     Library::new("libmpv.so.2")
-        .context("libmpv não encontrada: instale o pacote libmpv2 (Debian/Ubuntu), mpv-libs (Fedora) ou mpv (Arch)")
+        .context(tr!("libmpv não encontrada: instale o pacote libmpv2 (Debian/Ubuntu), mpv-libs (Fedora) ou mpv (Arch)", "libmpv not found: install libmpv2 (Debian/Ubuntu), mpv-libs (Fedora) or mpv (Arch)"))
 }
 
 /// Só aceita a DLL ao lado do programa, para não carregar uma qualquer do PATH.
 #[cfg(windows)]
 unsafe fn open_mpv() -> Result<Library> {
     let exe = std::env::current_exe()?;
-    let dir = exe.parent().context("pasta do programa desconhecida")?;
+    let dir = exe.parent().context(tr!("pasta do programa desconhecida", "unknown program folder"))?;
     Library::new(dir.join("libmpv-2.dll"))
-        .context("para vídeos e sons, coloque libmpv-2.dll na mesma pasta do vivaz.exe")
+        .context(tr!("para vídeos e sons, coloque libmpv-2.dll na mesma pasta do vivaz.exe", "for videos and sounds, put libmpv-2.dll in the same folder as vivaz.exe"))
 }
 
 macro_rules! mpv_api {
@@ -197,7 +198,7 @@ impl Core {
         unsafe {
             let mpv = (api.create)();
             if mpv.is_null() {
-                bail!("mpv_create falhou");
+                bail!(tr!("mpv_create falhou", "mpv_create failed"));
             }
             let mut p = Self {
                 api,
@@ -271,7 +272,7 @@ impl Core {
             }
             params.push(RenderParam { kind: PARAM_END, data: std::ptr::null_mut() });
             let r = (p.api.render_context_create)(&mut p.render, p.mpv, params.as_ptr());
-            p.check(r, "criando o renderizador do mpv")?;
+            p.check(r, tr!("criando o renderizador do mpv", "creating the mpv renderer"))?;
             let ctx = (&raw const *p.notify) as *mut c_void;
             (p.api.render_context_set_update_callback)(p.render, on_update, ctx);
 
@@ -345,7 +346,7 @@ impl Core {
         let list = if self.laps > 1 { repeated(&self.file)? } else { self.file.clone() };
         let ptrs = [c"loadfile".as_ptr(), list.as_ptr(), std::ptr::null()];
         // SAFETY: lista terminada em nulo, com strings vivas durante a chamada.
-        self.check(unsafe { (self.api.command)(self.mpv, ptrs.as_ptr()) }, "abrindo o vídeo")?;
+        self.check(unsafe { (self.api.command)(self.mpv, ptrs.as_ptr()) }, tr!("abrindo o vídeo", "opening the video"))?;
         self.loaded = true;
         Ok(())
     }
@@ -424,7 +425,7 @@ impl Core {
                             self.error = Some(format!("{e:#}"));
                         }
                     } else if end.reason == END_FILE_ERROR {
-                        let msg = format!("falha ao reproduzir o vídeo: {}", self.err(end.error));
+                        let msg = trf!("falha ao reproduzir o vídeo: {}", "could not play the video: {}", self.err(end.error));
                         log::error!("{msg}");
                         self.error = Some(msg);
                     }
@@ -474,7 +475,7 @@ impl Core {
         ];
         // SAFETY: os parâmetros vivem durante a chamada e o contexto GL é o atual.
         let r = unsafe { (self.api.render_context_render)(self.render, params.as_ptr()) };
-        self.check(r, "desenhando o vídeo")
+        self.check(r, tr!("desenhando o vídeo", "drawing the video"))
     }
 }
 
@@ -813,7 +814,7 @@ impl Voice {
         unsafe {
             let mpv = (api.create)();
             if mpv.is_null() {
-                bail!("mpv_create falhou");
+                bail!(tr!("mpv_create falhou", "mpv_create failed"));
             }
             let s = Self { api, mpv, paths };
             for (k, v) in [
@@ -833,7 +834,7 @@ impl Voice {
                 (s.api.set_option_string)(s.mpv, k.as_ptr(), v.as_ptr());
             }
             if (s.api.initialize)(s.mpv) < 0 {
-                bail!("o mpv não iniciou");
+                bail!(tr!("o mpv não iniciou", "mpv did not start"));
             }
             for p in s.paths.iter().filter(|_| start) {
                 s.load(p, c"append-play");

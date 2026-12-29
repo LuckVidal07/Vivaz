@@ -1,5 +1,6 @@
 //! Miniaturas: usa a prévia do wallpaper ou renderiza uma em outro processo.
 
+use crate::lang::tr;
 use crate::manifest::{Kind, Wallpaper};
 use anyhow::{bail, Result};
 use eframe::egui::{self, ColorImage, TextureHandle};
@@ -96,7 +97,7 @@ fn load(w: &Wallpaper) -> Result<ColorImage> {
     let source = match (preview, w.manifest.kind) {
         (Some(p), _) => p,
         (None, Kind::Image) => w.main_file()?,
-        (None, Kind::Unsupported | Kind::Web) => bail!("sem prévia"),
+        (None, Kind::Unsupported | Kind::Web) => bail!(tr!("sem prévia", "no preview")),
         (None, _) => render(w)?,
     };
     let img = image::ImageReader::open(&source)?.with_guessed_format()?.decode()?;

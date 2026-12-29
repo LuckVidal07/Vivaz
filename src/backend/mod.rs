@@ -3,13 +3,17 @@
 #[cfg(unix)]
 mod kwin;
 #[cfg(unix)]
+mod plasma;
+#[cfg(unix)]
 mod wayland;
 #[cfg(windows)]
 pub mod windows;
 #[cfg(unix)]
 mod x11;
 
-use crate::{config::Settings, gfx::egl::Egl, wake::Waker};
+#[cfg(unix)]
+use crate::lang::tr;
+use crate::{config::{Layer, Settings}, gfx::egl::Egl, wake::Waker};
 use anyhow::Result;
 use std::{rc::Rc, time::Duration};
 
@@ -51,6 +55,12 @@ pub trait Backend {
     fn configure(&mut self, settings: &Settings) -> Result<()>;
     /// Se algum wallpaper à vista pode reagir ao mouse, para quem precisa pedir a posição dele.
     fn follow_pointer(&mut self, _: bool) {}
+    /// Camada em uso agora
+    fn layer(&self) -> Layer {
+        Layer::Background
+    }
+    /// O usuário escolheu um wallpaper: garante que nada do ambiente o esconda.
+    fn reveal(&mut self) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -73,7 +83,7 @@ pub fn connect(choice: Choice, s: &Settings) -> Result<Box<dyn Backend>> {
     let choice = match choice {
         Choice::Auto if has("WAYLAND_DISPLAY") || has("WAYLAND_SOCKET") => Choice::Wayland,
         Choice::Auto if has("DISPLAY") => Choice::X11,
-        Choice::Auto => anyhow::bail!("nenhuma sessão gráfica encontrada (WAYLAND_DISPLAY e DISPLAY estão vazias)"),
+        Choice::Auto => anyhow::bail!(tr!("nenhuma sessão gráfica encontrada (WAYLAND_DISPLAY e DISPLAY estão vazias)", "no graphical session found (WAYLAND_DISPLAY and DISPLAY are empty)")),
         c => c,
     };
     Ok(match choice {

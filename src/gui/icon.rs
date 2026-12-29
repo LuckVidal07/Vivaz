@@ -1,17 +1,17 @@
 //! Ícone do aplicativo, à escolha.
 
-use crate::config::AppIcon;
+use crate::{config::AppIcon, lang::Pair};
 use anyhow::Result;
 use eframe::egui;
 use image::{imageops::FilterType, RgbaImage};
 
-pub const ALL: [(AppIcon, &str); 6] = [
-    (AppIcon::Vivaz, "Original"),
-    (AppIcon::Retro, "Retrô"),
-    (AppIcon::Grafite, "Grafite"),
-    (AppIcon::Claro, "Claro"),
-    (AppIcon::Noite, "Meia-noite"),
-    (AppIcon::Neon, "Neon"),
+pub const ALL: [(AppIcon, Pair); 6] = [
+    (AppIcon::Vivaz, ["Original", "Original"]),
+    (AppIcon::Retro, ["Retrô", "Retro"]),
+    (AppIcon::Grafite, ["Grafite", "Graphite"]),
+    (AppIcon::Claro, ["Claro", "Light"]),
+    (AppIcon::Noite, ["Meia-noite", "Midnight"]),
+    (AppIcon::Neon, ["Neon", "Neon"]),
 ];
 
 fn png(i: AppIcon) -> &'static [u8] {
@@ -43,7 +43,7 @@ const MARK: &str = "X-Vivaz-Icone=true";
 #[cfg(unix)]
 pub fn install(i: AppIcon) -> Result<()> {
     use anyhow::Context;
-    let data = dirs::data_dir().context("pasta de dados do usuário")?;
+    let data = dirs::data_dir().context(crate::lang::tr!("pasta de dados do usuário", "user data folder"))?;
     let dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let packaged = dirs.split(':').find_map(|d| std::fs::read_to_string(std::path::Path::new(d).join(SHORTCUT)).ok());
     if write(&data, packaged.as_deref(), i)? {

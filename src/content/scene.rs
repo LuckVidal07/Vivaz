@@ -1,5 +1,6 @@
 //! Cenas em camadas: imagens com paralaxe, partículas, shaders e relógio.
 
+use crate::lang::{tr, trf};
 use super::{
     effects::{Chain, EffectUse, Library},
     shader::{AudioTexture, Pass},
@@ -166,7 +167,7 @@ fn substitute(v: &toml::Value, props: &Props) -> Result<toml::Value> {
                 Some(PropValue::Number(n)) => V::Float(*n),
                 Some(PropValue::Bool(b)) => V::Boolean(*b),
                 Some(PropValue::Text(t)) => V::String(t.clone()),
-                None => bail!("a cena usa a propriedade \"{name}\", que não existe"),
+                None => bail!(trf!("a cena usa a propriedade \"{name}\", que não existe", "the scene uses the property \"{name}\", which does not exist")),
             },
             None => v.clone(),
         },
@@ -233,10 +234,10 @@ impl Scene {
         let mut old: Vec<Option<State>> = std::mem::take(&mut self.layers).into_iter().map(|l| Some(l.state)).collect();
         let sources = self.wallpaper.manifest.layers.clone();
         if sources.is_empty() {
-            bail!("a cena não tem camadas ([[layers]])");
+            bail!(tr!("a cena não tem camadas ([[layers]])", "the scene has no layers ([[layers]])"));
         }
         for (i, src) in sources.iter().enumerate() {
-            let ctx = || format!("na camada {}", i + 1);
+            let ctx = || trf!("na camada {}", "in layer {}", i + 1);
             let def: LayerDef = substitute(src, &self.props)?.try_into().with_context(ctx)?;
             let prev = old.get_mut(i).and_then(Option::take);
             let state = self.build(&def, prev).with_context(ctx)?;
@@ -259,7 +260,7 @@ impl Scene {
             (LayerKind::Particles(d), prev) => {
                 check_color(&d.color)?;
                 if d.count > 20_000 {
-                    bail!("no máximo 20000 partículas por camada");
+                    bail!(tr!("no máximo 20000 partículas por camada", "at most 20000 particles per layer"));
                 }
                 let mut list = match prev {
                     Some(State::Particles { list, .. }) => list,
@@ -285,7 +286,7 @@ impl Scene {
             (LayerKind::Clock(d), prev) => {
                 check_color(&d.color)?;
                 if chrono::format::StrftimeItems::new(&d.format).any(|i| i == chrono::format::Item::Error) {
-                    bail!("formato de relógio inválido: {}", d.format);
+                    bail!(trf!("formato de relógio inválido: {}", "invalid clock format: {}", d.format));
                 }
                 match prev {
                     Some(State::Clock { font, .. }) => State::Clock { font, text: String::new(), px: 0, tex: None },
@@ -328,7 +329,7 @@ impl Scene {
     fn load_font(&self, name: Option<&str>) -> Result<FontVec> {
         if let Some(n) = name.filter(|n| n.ends_with(".ttf") || n.ends_with(".otf")) {
             let data = std::fs::read(self.wallpaper.resolve(Path::new(n))?)?;
-            return FontVec::try_from_vec(data).context("fonte inválida");
+            return FontVec::try_from_vec(data).context(tr!("fonte inválida", "invalid font"));
         }
         system_font(name)
     }
@@ -343,10 +344,10 @@ pub fn system_font(name: Option<&str>) -> Result<FontVec> {
         let id = db
             .query(&fontdb::Query { families: &families, ..Default::default() })
             .or_else(|| db.faces().next().map(|f| f.id))
-            .context("nenhuma fonte instalada para o relógio")?;
+            .context(tr!("nenhuma fonte instalada para o relógio", "no font installed for the clock"))?;
         db.with_face_data(id, |data, index| FontVec::try_from_vec_and_index(data.to_vec(), index))
-            .context("não foi possível ler a fonte")?
-            .context("fonte inválida")
+            .context(tr!("não foi possível ler a fonte", "could not read the font"))?
+            .context(tr!("fonte inválida", "invalid font"))
 }
 
 fn effects_of(k: &LayerKind) -> &[EffectUse] {
@@ -357,7 +358,7 @@ fn effects_of(k: &LayerKind) -> &[EffectUse] {
 }
 
 fn check_color(c: &str) -> Result<()> {
-    parse_color(c).map(|_| ()).with_context(|| format!("cor inválida: {c}"))
+    parse_color(c).map(|_| ()).with_context(|| trf!("cor inválida: {c}", "invalid color: {c}"))
 }
 
 fn tint(color: &str, a: f32) -> [f32; 4] {

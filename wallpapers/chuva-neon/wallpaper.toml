@@ -20,3 +20,12 @@ default = "#ff3d8b"
 type = "color"
 label = "Neon secundário"
 default = "#26c6ff"
+
+[translations.en]
+title = "Neon rain"
+description = "City lights seen through a wet window."
+
+[translations.en.labels]
+chuva = "Amount of rain"
+cor_a = "Main neon"
+cor_b = "Secondary neon"

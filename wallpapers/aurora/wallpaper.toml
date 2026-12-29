@@ -27,3 +27,13 @@ default = "#26ffa0"
 type = "color"
 label = "Cor do topo"
 default = "#7a4dff"
+
+[translations.en]
+title = "Aurora"
+description = "Northern lights over a calm lake. The sky follows the mouse."
+
+[translations.en.labels]
+velocidade = "Speed"
+intensidade = "Intensity"
+cor_base = "Bottom color"
+cor_topo = "Top color"

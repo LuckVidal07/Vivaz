@@ -1,5 +1,6 @@
 //! Windows: uma janela por monitor, atrás dos ícones da área de trabalho.
 
+use crate::lang::tr;
 use super::{Backend, Output};
 use crate::{
     config::Settings,
@@ -133,7 +134,7 @@ fn find_desktop() -> Result<Desktop> {
     unsafe {
         let progman = FindWindowW(w!("Progman"), std::ptr::null());
         if progman.is_null() {
-            bail!("a área de trabalho do Explorer não foi encontrada");
+            bail!(tr!("a área de trabalho do Explorer não foi encontrada", "the Explorer desktop was not found"));
         }
         // Pedir a camada quando ela já existe a recria e derruba quem estiver usando,
         // como outro programa de papel de parede.
@@ -149,7 +150,7 @@ fn find_desktop() -> Result<Desktop> {
         if !icons.is_null() {
             return Ok(Desktop { parent: progman, icons });
         }
-        let back = classic_layer().context("a camada do papel de parede não foi encontrada")?;
+        let back = classic_layer().context(tr!("a camada do papel de parede não foi encontrada", "the wallpaper layer was not found"))?;
         Ok(Desktop { parent: back, icons: std::ptr::null_mut() })
     }
 }
@@ -310,14 +311,14 @@ fn attach_window(desktop: Desktop, r: &RECT) -> Result<HWND> {
             let null = std::ptr::null_mut();
             let win = CreateWindowExW(ex, class.lpszClassName, w!("Vivaz"), WS_POPUP, r.left, r.top, w, h, null, null, instance, null);
             if win.is_null() {
-                return Err(std::io::Error::last_os_error()).context("criando a janela");
+                return Err(std::io::Error::last_os_error()).context(tr!("criando a janela", "creating the window"));
             }
             SetLayeredWindowAttributes(win, 0, 255, LWA_ALPHA);
             SetWindowLongPtrW(win, GWL_STYLE, WS_CHILD as isize);
             if SetParent(win, desktop.parent).is_null() {
                 let e = std::io::Error::last_os_error();
                 DestroyWindow(win);
-                return Err(e).context("entrando na área de trabalho");
+                return Err(e).context(tr!("entrando na área de trabalho", "attaching to the desktop"));
             }
             let mut at = POINT { x: r.left, y: r.top };
             ScreenToClient(desktop.parent, &mut at);
@@ -470,12 +471,12 @@ impl Backend for Windows {
     }
 
     fn make_current(&mut self, id: u32) -> Result<()> {
-        self.monitors.iter().find(|m| m.id == id).context("monitor removido")?.screen.wait();
+        self.monitors.iter().find(|m| m.id == id).context(tr!("monitor removido", "monitor removed"))?.screen.wait();
         self.egl.make_current()
     }
 
     fn present(&mut self, id: u32) -> Result<()> {
-        let m = self.monitors.iter().find(|m| m.id == id).context("monitor removido")?;
+        let m = self.monitors.iter().find(|m| m.id == id).context(tr!("monitor removido", "monitor removed"))?;
         // Com vários monitores, esperar o vsync de cada um dividiria a taxa de quadros.
         m.screen.present(u32::from(self.monitors.len() == 1))
     }

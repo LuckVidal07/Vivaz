@@ -1,5 +1,6 @@
 //! Comunicação com o daemon: uma linha JSON por pedido e por resposta, em socket Unix.
 
+use crate::lang::{tr, trf};
 use crate::{
     config::{Playlist, Settings},
     manifest::PropValue,
@@ -54,11 +55,11 @@ pub struct OutputStatus {
 impl OutputStatus {
     pub fn state(&self) -> String {
         if self.paused {
-            "pausado".into()
+            tr!("pausado", "paused").into()
         } else if self.web {
-            "página web".into()
+            tr!("página web", "web page").into()
         } else if self.hidden {
-            "coberto por janelas".into()
+            tr!("coberto por janelas", "covered by windows").into()
         } else {
             format!("{:.0} fps", self.fps)
         }
@@ -93,12 +94,12 @@ pub fn log_path() -> PathBuf {
 }
 
 pub fn send(req: &Request) -> Result<Status> {
-    let mut s = UnixStream::connect(socket_path()).context("o daemon não está rodando (inicie com `vivaz daemon`)")?;
+    let mut s = UnixStream::connect(socket_path()).context(tr!("o daemon não está rodando (inicie com `vivaz daemon`)", "the daemon is not running (start it with `vivaz daemon`)"))?;
     s.set_read_timeout(Some(Duration::from_secs(20)))?;
     writeln!(s, "{}", serde_json::to_string(req)?)?;
     let mut line = String::new();
-    BufReader::new(s).read_line(&mut line).context("o daemon não respondeu")?;
-    let r: Response = serde_json::from_str(&line).context("resposta inválida do daemon")?;
+    BufReader::new(s).read_line(&mut line).context(tr!("o daemon não respondeu", "the daemon did not answer"))?;
+    let r: Response = serde_json::from_str(&line).context(tr!("resposta inválida do daemon", "invalid answer from the daemon"))?;
     match r.error {
         Some(e) => bail!(e),
         None => Ok(r.status.unwrap_or_default()),
@@ -138,7 +139,7 @@ pub fn ensure_daemon() -> Result<()> {
                 let start = Instant::now();
                 while is_running() {
                     if start.elapsed() > Duration::from_secs(5) {
-                        bail!("uma versão antiga do Vivaz não encerrou; finalize-a no gerenciador de tarefas");
+                        bail!(tr!("uma versão antiga do Vivaz não encerrou; finalize-a no gerenciador de tarefas", "an old version of Vivaz did not quit; end it in the task manager"));
                     }
                     std::thread::sleep(Duration::from_millis(50));
                 }
@@ -164,23 +165,23 @@ pub fn ensure_daemon() -> Result<()> {
         }
         if child.try_wait()?.is_some() {
             let msg = std::fs::read_to_string(&log_path).unwrap_or_default();
-            bail!("o daemon encerrou ao iniciar:\n{}", msg.trim());
+            bail!(trf!("o daemon encerrou ao iniciar:\n{}", "the daemon quit while starting:\n{}", msg.trim()));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    bail!("o daemon demorou demais para iniciar")
+    bail!(tr!("o daemon demorou demais para iniciar", "the daemon took too long to start"))
 }
 
 pub fn serve(tx: Sender<Job>, waker: Waker) -> Result<()> {
     if is_running() {
-        bail!("já existe um daemon do Vivaz rodando");
+        bail!(tr!("já existe um daemon do Vivaz rodando", "a Vivaz daemon is already running"));
     }
     let path = socket_path();
     let _ = std::fs::remove_file(&path); // socket órfão de uma execução anterior
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }
-    let listener = UnixListener::bind(&path).with_context(|| format!("criando {}", path.display()))?;
+    let listener = UnixListener::bind(&path).with_context(|| trf!("criando {}", "creating {}", path.display()))?;
     std::thread::spawn(move || {
         for conn in listener.incoming().flatten() {
             let (tx, waker) = (tx.clone(), waker.clone());
@@ -218,7 +219,7 @@ fn handle(conn: UnixStream, tx: Sender<Job>, waker: Waker) -> Result<()> {
                 waker.wake();
                 rrx.recv()?
             }
-            Err(e) => Response { error: Some(format!("pedido inválido: {e}")), status: None },
+            Err(e) => Response { error: Some(trf!("pedido inválido: {e}", "invalid request: {e}")), status: None },
         };
         writeln!(out, "{}", serde_json::to_string(&resp)?)?;
     }
